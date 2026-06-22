@@ -211,12 +211,51 @@ impl Encoder {
         Ok(unsafe { info.assume_init() })
     }
 
+    /// Encode interleaved PCM into the output buffer. Returns the number of
+    /// output bytes produced and input samples consumed.
     pub fn encode(&self, input: &[i16], output: &mut [u8]) -> Result<EncodeInfo, EncoderError> {
-        let input_len = cmp::min(i32::max_value() as usize, input.len()) as i32;
+        let num_in_samples = cmp::min(i32::MAX as usize, input.len()) as c_int;
+        self.encode_inner(input, num_in_samples, output)
+    }
 
+    /// Flush the encoder's internal delay lines at end-of-stream.
+    ///
+    /// libfdk-aac buffers ~1-2 frames internally, so after the final
+    /// [`encode`](Self::encode) those frames are still pending. Call `flush`
+    /// repeatedly — writing `output[..output_size]` after each call — until the
+    /// returned `output_size` is `0`, which means the encoder is fully drained
+    /// (libfdk-aac reports `AACENC_ENCODE_EOF`). Not calling this truncates the
+    /// tail of the stream by the encoder delay (~43 ms at 48 kHz for AAC-LC).
+    ///
+    /// ```no_run
+    /// # use fdk_aac::enc::Encoder;
+    /// # fn run(encoder: &Encoder, out: &mut [u8]) -> Result<(), fdk_aac::enc::EncoderError> {
+    /// loop {
+    ///     let info = encoder.flush(out)?;
+    ///     if info.output_size == 0 { break; }
+    ///     // write out[..info.output_size]
+    /// }
+    /// # Ok(()) }
+    /// ```
+    pub fn flush(&self, output: &mut [u8]) -> Result<EncodeInfo, EncoderError> {
+        // Empty input buffer + numInSamples = -1 is the documented flush signal.
+        self.encode_inner(&[], -1, output)
+    }
+
+    /// Encoder priming delay in PCM samples per channel, excluding SBR
+    /// (`nDelayCore`). This is the value to use when writing an MP4 edit list
+    /// for gapless playback. The SBR-inclusive `nDelay` is available via
+    /// [`info`](Self::info).
+    pub fn delay(&self) -> Result<u32, EncoderError> {
+        Ok(self.info()?.nDelayCore)
+    }
+
+    fn encode_inner(&self, input: &[i16], num_in_samples: c_int, output: &mut [u8]) -> Result<EncodeInfo, EncoderError> {
         let mut input_buf = input.as_ptr() as *mut i16;
         let mut input_buf_ident: c_int = sys::AACENC_BufferIdentifier_IN_AUDIO_DATA as c_int;
-        let mut input_buf_size: c_int = input_len as c_int;
+        // Buffer size is the real slice length (0 on flush); the control value
+        // numInSamples is passed separately (-1 on flush).
+        let mut input_buf_size: c_int = cmp::min(i32::MAX as usize, input.len()) as c_int;
         let mut input_buf_el_size: c_int = mem::size_of::<i16>() as c_int;
         let input_desc = sys::AACENC_BufDesc {
             numBufs: 1,
@@ -239,13 +278,17 @@ impl Encoder {
         };
 
         let in_args = sys::AACENC_InArgs {
-            numInSamples: input_len,
+            numInSamples: num_in_samples,
             numAncBytes: 0,
         };
 
         let mut out_args = unsafe { mem::zeroed() };
 
-        check(unsafe { sys::aacEncEncode(self.handle.ptr, &input_desc, &output_desc, &in_args, &mut out_args) })?;
+        // AACENC_ENCODE_EOF marks a fully concluded flush — a successful terminal state, not a failure.
+        let err = unsafe { sys::aacEncEncode(self.handle.ptr, &input_desc, &output_desc, &in_args, &mut out_args) };
+        if err != sys::AACENC_ERROR_AACENC_OK && err != sys::AACENC_ERROR_AACENC_ENCODE_EOF {
+            return Err(EncoderError(err));
+        }
 
         Ok(EncodeInfo {
             output_size: out_args.numOutBytes as usize,
@@ -257,5 +300,72 @@ impl Encoder {
 impl Debug for Encoder {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         write!(f, "Encoder {{ handle: {:?} }}", self.handle.ptr)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_encoder() -> Encoder {
+        Encoder::new(EncoderParams {
+            bit_rate: BitRate::Cbr(192_000),
+            sample_rate: 48_000,
+            transport: Transport::Adts,
+            channels: ChannelMode::Stereo,
+            audio_object_type: AudioObjectType::Mpeg4LowComplexity,
+        }).expect("encoder init")
+    }
+
+    #[test]
+    fn flush_recovers_buffered_frames() {
+        let enc = make_encoder();
+        let info = enc.info().unwrap();
+        let per_frame_total = info.frameLength as usize * 2; // interleaved stereo
+        let mut out = vec![0u8; info.maxOutBufBytes as usize];
+
+        // A few full frames of a simple tone (exact multiple of frameLength).
+        let input_frames = 10usize;
+        let pcm: Vec<i16> = (0..per_frame_total * input_frames)
+            .map(|i| (((i / 2) as f64 * 0.05).sin() * 8000.0) as i16)
+            .collect();
+
+        // Drive encode frame-by-frame; some frames stay buffered (the delay).
+        let mut frames_from_encode = 0;
+        for chunk in pcm.chunks(per_frame_total) {
+            let i = enc.encode(chunk, &mut out).unwrap();
+            if i.output_size > 0 {
+                frames_from_encode += 1;
+            }
+        }
+
+        // Drain. Bounded loop so a regression (flush always emits) can't hang.
+        let mut frames_from_flush = 0;
+        let mut drained = false;
+        for _ in 0..32 {
+            let i = enc.flush(&mut out).unwrap();
+            if i.output_size == 0 {
+                drained = true;
+                break;
+            }
+            frames_from_flush += 1;
+        }
+
+        // The fix: before it, flush emitted 0 frames and the tail was lost.
+        assert!(frames_from_flush >= 1, "flush must recover buffered frames");
+        // The flush loop terminates (encoder reports it is fully drained).
+        assert!(drained, "flush did not terminate within the bounded loop");
+        // No net truncation: total emitted frames cover the whole input. The
+        // encoder emits input + priming-delay frames, so total >= input_frames.
+        assert!(
+            frames_from_encode + frames_from_flush >= input_frames,
+            "encoded + flushed frames must cover the input"
+        );
+    }
+
+    #[test]
+    fn delay_is_nonzero() {
+        let enc = make_encoder();
+        assert!(enc.delay().unwrap() > 0, "AAC-LC has a non-zero priming delay");
     }
 }
