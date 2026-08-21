@@ -1038,6 +1038,120 @@ impl Encoder {
         })
     }
 
+    /// Superframing variant for DAB+/DRM+ etc. Uses `OUT_AU_SIZES` to return per-AU sizes.
+    /// Set `EncoderParams::tpsubframes` >1 and `transport` to appropriate LATM/LOAS/ADTS first.
+    /// `au_sizes` must have capacity >= tpsubframes (e.g. 4 for ADTS, 2 for LOAS/LATM); element size is `i32`.
+    /// On success, `au_sizes` is filled with the size in bytes of each AU and `EncodeInfo::output_size` is total.
+    /// Ancillary/metadata can be empty; for combined use, call `encode_superframe_with_ancillary_and_metadata`.
+    pub fn encode_superframe(
+        &self,
+        input: &[i16],
+        output: &mut [u8],
+        au_sizes: &mut [i32],
+    ) -> Result<EncodeInfo, EncoderError> {
+        self.encode_superframe_with_ancillary(input, &[], output, au_sizes)
+    }
+
+    /// Superframing with ancillary data.
+    pub fn encode_superframe_with_ancillary(
+        &self,
+        input: &[i16],
+        ancillary: &[u8],
+        output: &mut [u8],
+        au_sizes: &mut [i32],
+    ) -> Result<EncodeInfo, EncoderError> {
+        self.encode_superframe_with_ancillary_and_metadata(input, ancillary, None, output, au_sizes)
+    }
+
+    /// Superframing with ancillary and optional metadata.
+    pub fn encode_superframe_with_ancillary_and_metadata(
+        &self,
+        input: &[i16],
+        ancillary: &[u8],
+        metadata: Option<&sys::AACENC_MetaData>,
+        output: &mut [u8],
+        au_sizes: &mut [i32],
+    ) -> Result<EncodeInfo, EncoderError> {
+        let input_len = cmp::min(i32::MAX as usize, input.len()) as i32;
+        // output buffers: bitstream + AU sizes
+        let mut output_buf = output.as_mut_ptr() as *mut c_void;
+        let mut au_buf = au_sizes.as_mut_ptr() as *mut c_void;
+        let mut output_buf_ident: c_int = sys::AACENC_BufferIdentifier_OUT_BITSTREAM_DATA as c_int;
+        let mut au_ident: c_int = sys::AACENC_BufferIdentifier_OUT_AU_SIZES as c_int;
+        let mut output_buf_size: c_int = output.len() as c_int;
+        let mut au_size_bytes: c_int = (au_sizes.len() * mem::size_of::<i32>()) as c_int;
+        let mut output_buf_el_size: c_int = mem::size_of::<u8>() as c_int;
+        let mut au_el_size: c_int = mem::size_of::<i32>() as c_int;
+        let mut out_bufs: [*mut c_void; 2] = [output_buf, au_buf];
+        let mut out_ids: [c_int; 2] = [output_buf_ident, au_ident];
+        let mut out_sizes: [c_int; 2] = [output_buf_size, au_size_bytes];
+        let mut out_el_sizes: [c_int; 2] = [output_buf_el_size, au_el_size];
+        let output_desc = sys::AACENC_BufDesc {
+            numBufs: 2,
+            bufs: out_bufs.as_mut_ptr(),
+            bufferIdentifiers: out_ids.as_mut_ptr(),
+            bufSizes: out_sizes.as_mut_ptr(),
+            bufElSizes: out_el_sizes.as_mut_ptr(),
+        };
+        let in_args = sys::AACENC_InArgs {
+            numInSamples: input_len,
+            numAncBytes: ancillary.len() as c_int,
+        };
+        let mut out_args = unsafe { mem::zeroed::<sys::AACENC_OutArgs>() };
+        // Build input descriptor: audio (+ ancillary) (+ metadata)
+        let input_buf = input.as_ptr() as *mut i16 as *mut c_void;
+        let mut in_bufs: [*mut c_void; 3] = [ptr::null_mut(); 3];
+        let mut in_ids: [c_int; 3] = [0; 3];
+        let mut in_sizes: [c_int; 3] = [0; 3];
+        let mut in_el_sizes: [c_int; 3] = [0; 3];
+        let mut n = 0usize;
+        in_bufs[n] = input_buf;
+        in_ids[n] = sys::AACENC_BufferIdentifier_IN_AUDIO_DATA as c_int;
+        in_sizes[n] = input_len;
+        in_el_sizes[n] = mem::size_of::<i16>() as c_int;
+        n += 1;
+        if !ancillary.is_empty() {
+            in_bufs[n] = ancillary.as_ptr() as *mut u8 as *mut c_void;
+            in_ids[n] = sys::AACENC_BufferIdentifier_IN_ANCILLRY_DATA as c_int;
+            in_sizes[n] = ancillary.len() as c_int;
+            in_el_sizes[n] = mem::size_of::<u8>() as c_int;
+            n += 1;
+        }
+        if let Some(meta) = metadata {
+            in_bufs[n] = meta as *const _ as *mut c_void;
+            in_ids[n] = sys::AACENC_BufferIdentifier_IN_METADATA_SETUP as c_int;
+            in_sizes[n] = mem::size_of::<sys::AACENC_MetaData>() as c_int;
+            in_el_sizes[n] = mem::size_of::<u8>() as c_int;
+            n += 1;
+        }
+        let input_desc = sys::AACENC_BufDesc {
+            numBufs: n as c_int,
+            bufs: in_bufs.as_mut_ptr(),
+            bufferIdentifiers: in_ids.as_mut_ptr(),
+            bufSizes: in_sizes.as_mut_ptr(),
+            bufElSizes: in_el_sizes.as_mut_ptr(),
+        };
+        let err = unsafe {
+            sys::aacEncEncode(
+                self.handle.ptr,
+                &input_desc,
+                &output_desc,
+                &in_args,
+                &mut out_args,
+            )
+        };
+        if err == sys::AACENC_ERROR_AACENC_ENCODE_EOF {
+            return Err(EncoderError(err));
+        }
+        check(err)?;
+        Ok(EncodeInfo {
+            input_consumed: out_args.numInSamples as usize,
+            output_size: out_args.numOutBytes as usize,
+            ancillary_consumed: out_args.numAncBytes as usize,
+            bit_reservoir_state: out_args.bitResState,
+        })
+    }
+
     /// Flush encoder – call after feeding all input. Returns Some(EncodeInfo) while
     /// delayed frames remain, None when EOF reached.
     pub fn flush(&self, output: &mut [u8]) -> Result<Option<EncodeInfo>, EncoderError> {
