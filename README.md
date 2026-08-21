@@ -80,7 +80,7 @@ println!("{} Hz, {} ch, frameSize {}", info.sampleRate, info.numChannels, info.f
 
 ## C++ reference parity
 
-See `C:/Users/rumia/Desktop/APP/C++/fdk-aac/libAACenc/include/aacenc_lib.h` and `libAACdec/include/aacdecoder_lib.h` for complete parameter docs. Every `AACENC_PARAM` / `AACDEC_PARAM` constant from those headers is available via `fdk_aac_sys` for use with `set_param` / `get_param`.
+See `libAACenc/include/aacenc_lib.h` and `libAACdec/include/aacdecoder_lib.h` (in the original Fraunhofer `fdk-aac` repository, e.g. `https://github.com/mstorsjo/fdk-aac`) for complete parameter docs. Every `AACENC_PARAM` / `AACDEC_PARAM` constant from those headers is available via `fdk_aac_sys` for use with `set_param` / `get_param`.
 
 ## License
 

@@ -482,6 +482,25 @@ impl Decoder {
         unsafe { &*sys::aacDecoder_GetStreamInfo(self.handle) }
     }
 
+    /// Channel type mapping as described in `CStreamInfo::pChannelType` (see FDK_audio.h).
+    /// Returns slice of length `numChannels`, each entry is an `AUDIO_CHANNEL_TYPE`.
+    pub fn channel_types(&self) -> &[sys::AUDIO_CHANNEL_TYPE] {
+        let info = self.stream_info();
+        if info.pChannelType.is_null() || info.numChannels <= 0 {
+            return &[];
+        }
+        unsafe { std::slice::from_raw_parts(info.pChannelType, info.numChannels as usize) }
+    }
+
+    /// Channel indices as described in `CStreamInfo::pChannelIndices`.
+    pub fn channel_indices(&self) -> &[u8] {
+        let info = self.stream_info();
+        if info.pChannelIndices.is_null() || info.numChannels <= 0 {
+            return &[];
+        }
+        unsafe { std::slice::from_raw_parts(info.pChannelIndices, info.numChannels as usize) }
+    }
+
     /// Helper: check if last decode error produced valid (concealed) output.
     pub fn is_output_valid(err: Result<(), DecoderError>) -> bool {
         match err {

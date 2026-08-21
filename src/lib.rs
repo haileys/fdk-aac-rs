@@ -8,3 +8,4 @@ pub use enc::{
     AudioObjectType, BitRate, ChannelMode as EncChannelMode, Encoder, EncoderError, EncoderParams,
     InfoStruct, Transport as EncTransport,
 };
+pub use fdk_aac_sys as sys;
