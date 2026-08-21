@@ -1,6 +1,6 @@
-use std::fmt::{self, Display, Debug};
-use std::os::raw::{c_uint, c_int};
+use std::fmt::{self, Debug, Display};
 use std::mem::MaybeUninit;
+use std::os::raw::{c_int, c_uint};
 
 use fdk_aac_sys as sys;
 
@@ -20,52 +20,90 @@ pub const DEC_CLRHIST: u32 = sys::AACDEC_CLRHIST;
 pub struct DecoderError(pub sys::AAC_DECODER_ERROR);
 
 impl DecoderError {
-    pub const OUT_OF_MEMORY: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_OUT_OF_MEMORY);
+    pub const OUT_OF_MEMORY: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_OUT_OF_MEMORY);
     pub const UNKNOWN: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNKNOWN);
-    pub const TRANSPORT_SYNC_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TRANSPORT_SYNC_ERROR);
-    pub const NOT_ENOUGH_BITS: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_NOT_ENOUGH_BITS);
-    pub const INVALID_HANDLE: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_INVALID_HANDLE);
-    pub const UNSUPPORTED_AOT: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_AOT);
-    pub const UNSUPPORTED_FORMAT: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_FORMAT);
-    pub const UNSUPPORTED_ER_FORMAT: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_ER_FORMAT);
-    pub const UNSUPPORTED_EPCONFIG: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_EPCONFIG);
-    pub const UNSUPPORTED_MULTILAYER: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_MULTILAYER);
-    pub const UNSUPPORTED_CHANNELCONFIG: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_CHANNELCONFIG);
-    pub const UNSUPPORTED_SAMPLINGRATE: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_SAMPLINGRATE);
-    pub const INVALID_SBR_CONFIG: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_INVALID_SBR_CONFIG);
-    pub const SET_PARAM_FAIL: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_SET_PARAM_FAIL);
-    pub const NEED_TO_RESTART: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_NEED_TO_RESTART);
-    pub const OUTPUT_BUFFER_TOO_SMALL: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_OUTPUT_BUFFER_TOO_SMALL);
-    pub const TRANSPORT_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TRANSPORT_ERROR);
+    pub const TRANSPORT_SYNC_ERROR: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TRANSPORT_SYNC_ERROR);
+    pub const NOT_ENOUGH_BITS: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_NOT_ENOUGH_BITS);
+    pub const INVALID_HANDLE: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_INVALID_HANDLE);
+    pub const UNSUPPORTED_AOT: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_AOT);
+    pub const UNSUPPORTED_FORMAT: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_FORMAT);
+    pub const UNSUPPORTED_ER_FORMAT: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_ER_FORMAT);
+    pub const UNSUPPORTED_EPCONFIG: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_EPCONFIG);
+    pub const UNSUPPORTED_MULTILAYER: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_MULTILAYER);
+    pub const UNSUPPORTED_CHANNELCONFIG: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_CHANNELCONFIG);
+    pub const UNSUPPORTED_SAMPLINGRATE: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_SAMPLINGRATE);
+    pub const INVALID_SBR_CONFIG: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_INVALID_SBR_CONFIG);
+    pub const SET_PARAM_FAIL: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_SET_PARAM_FAIL);
+    pub const NEED_TO_RESTART: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_NEED_TO_RESTART);
+    pub const OUTPUT_BUFFER_TOO_SMALL: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_OUTPUT_BUFFER_TOO_SMALL);
+    pub const TRANSPORT_ERROR: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TRANSPORT_ERROR);
     pub const PARSE_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_PARSE_ERROR);
-    pub const UNSUPPORTED_EXTENSION_PAYLOAD: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_EXTENSION_PAYLOAD);
-    pub const DECODE_FRAME_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_DECODE_FRAME_ERROR);
+    pub const UNSUPPORTED_EXTENSION_PAYLOAD: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_EXTENSION_PAYLOAD);
+    pub const DECODE_FRAME_ERROR: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_DECODE_FRAME_ERROR);
     pub const CRC_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_CRC_ERROR);
-    pub const INVALID_CODE_BOOK: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_INVALID_CODE_BOOK);
-    pub const UNSUPPORTED_PREDICTION: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_PREDICTION);
-    pub const UNSUPPORTED_CCE: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_CCE);
-    pub const UNSUPPORTED_LFE: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_LFE);
-    pub const UNSUPPORTED_GAIN_CONTROL_DATA: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_GAIN_CONTROL_DATA);
-    pub const UNSUPPORTED_SBA: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_SBA);
-    pub const TNS_READ_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TNS_READ_ERROR);
+    pub const INVALID_CODE_BOOK: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_INVALID_CODE_BOOK);
+    pub const UNSUPPORTED_PREDICTION: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_PREDICTION);
+    pub const UNSUPPORTED_CCE: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_CCE);
+    pub const UNSUPPORTED_LFE: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_LFE);
+    pub const UNSUPPORTED_GAIN_CONTROL_DATA: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_GAIN_CONTROL_DATA);
+    pub const UNSUPPORTED_SBA: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNSUPPORTED_SBA);
+    pub const TNS_READ_ERROR: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TNS_READ_ERROR);
     pub const RVLC_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_RVLC_ERROR);
-    pub const ANC_DATA_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_ANC_DATA_ERROR);
-    pub const TOO_SMALL_ANC_BUFFER: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_SMALL_ANC_BUFFER);
-    pub const TOO_MANY_ANC_ELEMENTS: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_MANY_ANC_ELEMENTS);
+    pub const ANC_DATA_ERROR: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_ANC_DATA_ERROR);
+    pub const TOO_SMALL_ANC_BUFFER: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_SMALL_ANC_BUFFER);
+    pub const TOO_MANY_ANC_ELEMENTS: DecoderError =
+        DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_MANY_ANC_ELEMENTS);
 
-    pub fn code(self) -> sys::AAC_DECODER_ERROR { self.0 }
+    pub fn code(self) -> sys::AAC_DECODER_ERROR {
+        self.0
+    }
 
     pub fn is_output_valid(self) -> bool {
         self.0 == sys::AAC_DECODER_ERROR_AAC_DEC_OK || Self::is_decode_error(self.0)
     }
-    pub fn is_init_error(self) -> bool { Self::is_init_error_raw(self.0) }
-    pub fn is_decode_error_flag(self) -> bool { Self::is_decode_error(self.0) }
+    pub fn is_init_error(self) -> bool {
+        Self::is_init_error_raw(self.0)
+    }
+    pub fn is_decode_error_flag(self) -> bool {
+        Self::is_decode_error(self.0)
+    }
 
     fn is_init_error_raw(err: sys::AAC_DECODER_ERROR) -> bool {
-        err >= sys::AAC_DECODER_ERROR_aac_dec_init_error_start && err <= sys::AAC_DECODER_ERROR_aac_dec_init_error_end
+        (sys::AAC_DECODER_ERROR_aac_dec_init_error_start
+            ..=sys::AAC_DECODER_ERROR_aac_dec_init_error_end)
+            .contains(&err)
     }
     fn is_decode_error(err: sys::AAC_DECODER_ERROR) -> bool {
-        err >= sys::AAC_DECODER_ERROR_aac_dec_decode_error_start && err <= sys::AAC_DECODER_ERROR_aac_dec_decode_error_end
+        (sys::AAC_DECODER_ERROR_aac_dec_decode_error_start
+            ..=sys::AAC_DECODER_ERROR_aac_dec_decode_error_end)
+            .contains(&err)
     }
 
     pub fn message(&self) -> &'static str {
@@ -114,7 +152,12 @@ impl DecoderError {
 
 impl Debug for DecoderError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "DecoderError {{ code: {:?}, message: {:?} }}", self.0 as c_int, self.message())
+        write!(
+            f,
+            "DecoderError {{ code: {:?}, message: {:?} }}",
+            self.0 as c_int,
+            self.message()
+        )
     }
 }
 
@@ -188,15 +231,29 @@ unsafe impl Send for Decoder {}
 unsafe impl Sync for Decoder {}
 
 impl Decoder {
-    /// Open decoder with given transport and 1 layer (common case).
+    /// Open decoder with given transport and 1 layer (common case). Panics if allocation fails.
     pub fn new(transport: Transport) -> Self {
         Self::with_layers(transport, 1)
     }
 
-    /// Open decoder with explicit number of transport layers.
+    /// Open decoder with explicit number of transport layers. Panics if allocation fails.
     pub fn with_layers(transport: Transport, nr_of_layers: u32) -> Self {
+        Self::try_with_layers(transport, nr_of_layers).expect("aacDecoder_Open failed")
+    }
+
+    /// Try to open decoder, returning error if allocation fails (null handle).
+    pub fn try_new(transport: Transport) -> Result<Self, DecoderError> {
+        Self::try_with_layers(transport, 1)
+    }
+
+    /// Try to open decoder with explicit layers, returning error on null handle.
+    pub fn try_with_layers(transport: Transport, nr_of_layers: u32) -> Result<Self, DecoderError> {
         let handle = unsafe { sys::aacDecoder_Open(transport.to_sys(), nr_of_layers as c_uint) };
-        Decoder { handle }
+        if handle.is_null() {
+            Err(DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_OUT_OF_MEMORY))
+        } else {
+            Ok(Decoder { handle })
+        }
     }
 
     /// Check if handle is valid (non-null). Underlying C returns null on failure.
@@ -209,14 +266,22 @@ impl Decoder {
         unsafe {
             let mut asc_ptr = audio_specific_config.as_ptr() as *mut u8;
             let asc_len = audio_specific_config.len() as c_uint;
-            check(sys::aacDecoder_ConfigRaw(self.handle, &mut asc_ptr as *mut _, &asc_len as *const _))
+            check(sys::aacDecoder_ConfigRaw(
+                self.handle,
+                &mut asc_ptr as *mut _,
+                &asc_len as *const _,
+            ))
         }
     }
 
     /// Submit raw ISO base media file format boxes (for BMFF parsing).
     pub fn raw_isobmff_data(&mut self, data: &[u8]) -> Result<(), DecoderError> {
         unsafe {
-            check(sys::aacDecoder_RawISOBMFFData(self.handle, data.as_ptr() as *mut u8, data.len() as c_uint))
+            check(sys::aacDecoder_RawISOBMFFData(
+                self.handle,
+                data.as_ptr() as *mut u8,
+                data.len() as c_uint,
+            ))
         }
     }
 
@@ -225,14 +290,19 @@ impl Decoder {
         unsafe { check(sys::aacDecoder_SetParam(self.handle, param, value)) }
     }
 
-    /// Convenience wrappers mirroring C++ docs.
-
+    // Convenience wrappers mirroring C++ docs.
     pub fn set_min_output_channels(&mut self, channels: usize) -> Result<(), DecoderError> {
-        self.set_param(sys::AACDEC_PARAM_AAC_PCM_MIN_OUTPUT_CHANNELS, channels as i32)
+        self.set_param(
+            sys::AACDEC_PARAM_AAC_PCM_MIN_OUTPUT_CHANNELS,
+            channels as i32,
+        )
     }
 
     pub fn set_max_output_channels(&mut self, channels: usize) -> Result<(), DecoderError> {
-        self.set_param(sys::AACDEC_PARAM_AAC_PCM_MAX_OUTPUT_CHANNELS, channels as i32)
+        self.set_param(
+            sys::AACDEC_PARAM_AAC_PCM_MAX_OUTPUT_CHANNELS,
+            channels as i32,
+        )
     }
 
     pub fn set_dual_channel_output_mode(&mut self, mode: i32) -> Result<(), DecoderError> {
@@ -278,7 +348,6 @@ impl Decoder {
     pub fn set_qmf_lowpower(&mut self, enable: i32) -> Result<(), DecoderError> {
         self.set_param(sys::AACDEC_PARAM_AAC_QMF_LOWPOWER, enable)
     }
-
     pub fn clear_buffer(&mut self) -> Result<(), DecoderError> {
         self.set_param(sys::AACDEC_PARAM_AAC_TPDEC_CLEAR_BUFFER, 1)
     }
@@ -287,10 +356,34 @@ impl Decoder {
         self.set_param(sys::AACDEC_PARAM_AAC_METADATA_PROFILE, profile)
     }
 
+    pub fn set_metadata_expiry_time(&mut self, ms: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_METADATA_EXPIRY_TIME, ms)
+    }
+
+    pub fn set_drc_default_presentation_mode(&mut self, mode: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_DRC_DEFAULT_PRESENTATION_MODE, mode)
+    }
+
+    pub fn set_drc_enc_target_level(&mut self, level: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_DRC_ENC_TARGET_LEVEL, level)
+    }
+
+    pub fn set_unidrc_set_effect(&mut self, effect: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_UNIDRC_SET_EFFECT, effect)
+    }
+
+    pub fn set_unidrc_album_mode(&mut self, enable: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_UNIDRC_ALBUM_MODE, enable)
+    }
+
     /// Initialize ancillary data buffer. Must be called before decoding if you want ancillary data.
     pub fn anc_data_init(&mut self, buffer: &mut [u8]) -> Result<(), DecoderError> {
         unsafe {
-            check(sys::aacDecoder_AncDataInit(self.handle, buffer.as_mut_ptr(), buffer.len() as c_int))
+            check(sys::aacDecoder_AncDataInit(
+                self.handle,
+                buffer.as_mut_ptr(),
+                buffer.len() as c_int,
+            ))
         }
     }
 
@@ -300,7 +393,12 @@ impl Decoder {
         unsafe {
             let mut ptr: *mut u8 = std::ptr::null_mut();
             let mut size: c_int = 0;
-            check(sys::aacDecoder_AncDataGet(self.handle, index as c_int, &mut ptr as *mut _, &mut size as *mut _))?;
+            check(sys::aacDecoder_AncDataGet(
+                self.handle,
+                index as c_int,
+                &mut ptr as *mut _,
+                &mut size as *mut _,
+            ))?;
             if ptr.is_null() || size <= 0 {
                 return Ok(&[]);
             }
@@ -312,31 +410,42 @@ impl Decoder {
     pub fn get_free_bytes(&self) -> Result<u32, DecoderError> {
         let mut free: c_uint = 0;
         unsafe {
-            check(sys::aacDecoder_GetFreeBytes(self.handle, &mut free as *mut _))?;
+            check(sys::aacDecoder_GetFreeBytes(
+                self.handle,
+                &mut free as *mut _,
+            ))?;
         }
         Ok(free)
     }
 
     pub fn fill(&mut self, data: &[u8]) -> Result<usize, DecoderError> {
         unsafe {
-            let mut data_ptr = data.as_ptr() as *const u8 as *mut u8;
+            let mut data_ptr = data.as_ptr() as *mut u8;
             let data_len = data.len() as c_uint;
             let mut bytes_valid: c_uint = data_len;
-            check(sys::aacDecoder_Fill(self.handle,
+            check(sys::aacDecoder_Fill(
+                self.handle,
                 &mut data_ptr as *mut _,
                 &data_len as *const _,
-                &mut bytes_valid as *mut _))?;
+                &mut bytes_valid as *mut _,
+            ))?;
             Ok(data.len() - bytes_valid as usize)
         }
     }
 
     /// Decode one frame with given flags (bitwise OR of DEC_*). Use 0 for normal decode.
-    pub fn decode_frame_with_flags(&mut self, pcm: &mut [i16], flags: u32) -> Result<(), DecoderError> {
+    pub fn decode_frame_with_flags(
+        &mut self,
+        pcm: &mut [i16],
+        flags: u32,
+    ) -> Result<(), DecoderError> {
         unsafe {
-            check(sys::aacDecoder_DecodeFrame(self.handle,
+            check(sys::aacDecoder_DecodeFrame(
+                self.handle,
                 pcm.as_mut_ptr(),
                 pcm.len() as c_int,
-                flags as c_uint))
+                flags as c_uint,
+            ))
         }
     }
 
@@ -384,7 +493,9 @@ impl Decoder {
 
 impl Drop for Decoder {
     fn drop(&mut self) {
-        unsafe { sys::aacDecoder_Close(self.handle); }
+        unsafe {
+            sys::aacDecoder_Close(self.handle);
+        }
     }
 }
 
@@ -401,6 +512,12 @@ pub fn get_lib_info() -> Result<LibInfo, DecoderError> {
 
 // Keep old name alias for compatibility – already defined above via pub use.
 // Provide helper functions mirroring macros
-pub fn is_init_error(err: DecoderError) -> bool { err.is_init_error() }
-pub fn is_decode_error(err: DecoderError) -> bool { err.is_decode_error_flag() }
-pub fn is_output_valid_err(err: DecoderError) -> bool { err.is_output_valid() }
+pub fn is_init_error(err: DecoderError) -> bool {
+    err.is_init_error()
+}
+pub fn is_decode_error(err: DecoderError) -> bool {
+    err.is_decode_error_flag()
+}
+pub fn is_output_valid_err(err: DecoderError) -> bool {
+    err.is_output_valid()
+}

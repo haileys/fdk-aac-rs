@@ -1,7 +1,7 @@
 use std::cmp;
-use std::fmt::{self, Display, Debug};
+use std::fmt::{self, Debug, Display};
 use std::mem::{self, MaybeUninit};
-use std::os::raw::{c_void, c_uint, c_int};
+use std::os::raw::{c_int, c_uint, c_void};
 use std::ptr;
 
 use fdk_aac_sys as sys;
@@ -18,24 +18,32 @@ pub struct EncoderError(pub sys::AACENC_ERROR);
 impl EncoderError {
     pub const INVALID_HANDLE: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INVALID_HANDLE);
     pub const MEMORY_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_MEMORY_ERROR);
-    pub const UNSUPPORTED_PARAMETER: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_UNSUPPORTED_PARAMETER);
+    pub const UNSUPPORTED_PARAMETER: EncoderError =
+        EncoderError(sys::AACENC_ERROR_AACENC_UNSUPPORTED_PARAMETER);
     pub const INVALID_CONFIG: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INVALID_CONFIG);
     pub const INIT_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INIT_ERROR);
     pub const INIT_AAC_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INIT_AAC_ERROR);
     pub const INIT_SBR_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INIT_SBR_ERROR);
     pub const INIT_TP_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INIT_TP_ERROR);
-    pub const INIT_META_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INIT_META_ERROR);
+    pub const INIT_META_ERROR: EncoderError =
+        EncoderError(sys::AACENC_ERROR_AACENC_INIT_META_ERROR);
     pub const INIT_MPS_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_INIT_MPS_ERROR);
     pub const ENCODE_ERROR: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_ENCODE_ERROR);
     pub const ENCODE_EOF: EncoderError = EncoderError(sys::AACENC_ERROR_AACENC_ENCODE_EOF);
 
-    pub fn code(self) -> sys::AACENC_ERROR { self.0 }
-    pub fn is_eof(self) -> bool { self.0 == sys::AACENC_ERROR_AACENC_ENCODE_EOF }
+    pub fn code(self) -> sys::AACENC_ERROR {
+        self.0
+    }
+    pub fn is_eof(self) -> bool {
+        self.0 == sys::AACENC_ERROR_AACENC_ENCODE_EOF
+    }
 
     fn message(&self) -> &'static str {
         match self.0 {
             sys::AACENC_ERROR_AACENC_OK => "Ok",
-            sys::AACENC_ERROR_AACENC_INVALID_HANDLE => "Handle passed to function call was invalid.",
+            sys::AACENC_ERROR_AACENC_INVALID_HANDLE => {
+                "Handle passed to function call was invalid."
+            }
             sys::AACENC_ERROR_AACENC_MEMORY_ERROR => "Memory allocation failed.",
             sys::AACENC_ERROR_AACENC_UNSUPPORTED_PARAMETER => "Parameter not available.",
             sys::AACENC_ERROR_AACENC_INVALID_CONFIG => "Configuration not provided.",
@@ -45,7 +53,9 @@ impl EncoderError {
             sys::AACENC_ERROR_AACENC_INIT_TP_ERROR => "Transport library initialization error.",
             sys::AACENC_ERROR_AACENC_INIT_META_ERROR => "Meta data library initialization error.",
             sys::AACENC_ERROR_AACENC_INIT_MPS_ERROR => "MPS library initialization error.",
-            sys::AACENC_ERROR_AACENC_ENCODE_ERROR => "The encoding process was interrupted by an unexpected error.",
+            sys::AACENC_ERROR_AACENC_ENCODE_ERROR => {
+                "The encoding process was interrupted by an unexpected error."
+            }
             sys::AACENC_ERROR_AACENC_ENCODE_EOF => "End of file reached.",
             _ => "Unknown error",
         }
@@ -54,7 +64,12 @@ impl EncoderError {
 
 impl Debug for EncoderError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "EncoderError {{ code: {:?}, message: {:?} }}", self.0 as c_int, self.message())
+        write!(
+            f,
+            "EncoderError {{ code: {:?}, message: {:?} }}",
+            self.0 as c_int,
+            self.message()
+        )
     }
 }
 
@@ -88,7 +103,11 @@ impl EncoderHandle {
     pub fn alloc(max_modules: usize, max_channels: usize) -> Result<Self, EncoderError> {
         let mut ptr: sys::HANDLE_AACENCODER = ptr::null_mut();
         check(unsafe {
-            sys::aacEncOpen(&mut ptr as *mut _, max_modules as c_uint, max_channels as c_uint)
+            sys::aacEncOpen(
+                &mut ptr as *mut _,
+                max_modules as c_uint,
+                max_channels as c_uint,
+            )
         })?;
         Ok(EncoderHandle { ptr })
     }
@@ -96,7 +115,9 @@ impl EncoderHandle {
 
 impl Drop for EncoderHandle {
     fn drop(&mut self) {
-        unsafe { sys::aacEncClose(&mut self.ptr as *mut _); }
+        unsafe {
+            sys::aacEncClose(&mut self.ptr as *mut _);
+        }
     }
 }
 
@@ -115,19 +136,19 @@ pub enum BitRate {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChannelMode {
-    Mono,               // MODE_1  C
-    Stereo,             // MODE_2  L+R
-    Mode1_2,            // 3 ch  C L+R
-    Mode1_2_1,          // 4 ch  C L+R Rear
-    Mode1_2_2,          // 5 ch  C L+R LS+RS
-    Mode1_2_2_1,        // 6 ch  C L+R LS+RS LFE  (5.1)
-    Mode1_2_2_2_1,      // 8 ch  C LC+RC L+R LS+RS LFE (7.1)
-    Mode6_1,            // 7 ch  C L+R LS+RS Crear LFE (6.1)
-    Mode7_1Back,        // 8 ch  C L+R LS+RS Lrear+Rrear LFE (7.1 back)
-    Mode7_1TopFront,    // 8 ch  C L+R LS+RS LFE Ltop+Rtop
-    Mode7_1RearSurround,// 8 ch  (channel config 0)
-    Mode7_1FrontCenter, // 8 ch  (channel config 0)
-    Mode212,            // ELDv2 212
+    Mono,                // MODE_1  C
+    Stereo,              // MODE_2  L+R
+    Mode1_2,             // 3 ch  C L+R
+    Mode1_2_1,           // 4 ch  C L+R Rear
+    Mode1_2_2,           // 5 ch  C L+R LS+RS
+    Mode1_2_2_1,         // 6 ch  C L+R LS+RS LFE  (5.1)
+    Mode1_2_2_2_1,       // 8 ch  C LC+RC L+R LS+RS LFE (7.1)
+    Mode6_1,             // 7 ch  C L+R LS+RS Crear LFE (6.1)
+    Mode7_1Back,         // 8 ch  C L+R LS+RS Lrear+Rrear LFE (7.1 back)
+    Mode7_1TopFront,     // 8 ch  C L+R LS+RS LFE Ltop+Rtop
+    Mode7_1RearSurround, // 8 ch  (channel config 0)
+    Mode7_1FrontCenter,  // 8 ch  (channel config 0)
+    Mode212,             // ELDv2 212
 }
 
 impl ChannelMode {
@@ -177,8 +198,12 @@ impl ChannelMode {
             x if x == sys::CHANNEL_MODE_MODE_6_1 => Some(ChannelMode::Mode6_1),
             x if x == sys::CHANNEL_MODE_MODE_7_1_BACK => Some(ChannelMode::Mode7_1Back),
             x if x == sys::CHANNEL_MODE_MODE_7_1_TOP_FRONT => Some(ChannelMode::Mode7_1TopFront),
-            x if x == sys::CHANNEL_MODE_MODE_7_1_REAR_SURROUND => Some(ChannelMode::Mode7_1RearSurround),
-            x if x == sys::CHANNEL_MODE_MODE_7_1_FRONT_CENTER => Some(ChannelMode::Mode7_1FrontCenter),
+            x if x == sys::CHANNEL_MODE_MODE_7_1_REAR_SURROUND => {
+                Some(ChannelMode::Mode7_1RearSurround)
+            }
+            x if x == sys::CHANNEL_MODE_MODE_7_1_FRONT_CENTER => {
+                Some(ChannelMode::Mode7_1FrontCenter)
+            }
             x if x == sys::CHANNEL_MODE_MODE_212 => Some(ChannelMode::Mode212),
             _ => None,
         }
@@ -201,6 +226,8 @@ pub enum AudioObjectType {
     Mpeg2Aac,
     /// MPEG-2 AAC Low Complexity with Spectral Band Replication (HE-AAC) Value: 132
     Mpeg2HeAac,
+    /// Custom / other AOT value, e.g. AOT_AAC_MAIN=1, AOT_USAC=42, etc. Use `set_param` for full control.
+    Other(i32),
 }
 
 impl AudioObjectType {
@@ -213,6 +240,21 @@ impl AudioObjectType {
             AudioObjectType::Mpeg4EnhancedLowDelay => sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_ELD,
             AudioObjectType::Mpeg2Aac => sys::AUDIO_OBJECT_TYPE_AOT_MP2_AAC_LC,
             AudioObjectType::Mpeg2HeAac => sys::AUDIO_OBJECT_TYPE_AOT_MP2_SBR,
+            AudioObjectType::Other(v) => v as sys::AUDIO_OBJECT_TYPE,
+        }
+    }
+    pub fn from_sys(v: sys::AUDIO_OBJECT_TYPE) -> Self {
+        match v {
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_AAC_LC => AudioObjectType::Mpeg4LowComplexity,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_SBR => AudioObjectType::Mpeg4HeAac,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_PS => AudioObjectType::Mpeg4HeAacV2,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_LD => AudioObjectType::Mpeg4LowDelay,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_ELD => {
+                AudioObjectType::Mpeg4EnhancedLowDelay
+            }
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_MP2_AAC_LC => AudioObjectType::Mpeg2Aac,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_MP2_SBR => AudioObjectType::Mpeg2HeAac,
+            other => AudioObjectType::Other(other),
         }
     }
 }
@@ -284,19 +326,19 @@ pub struct EncoderParams {
     pub audio_object_type: AudioObjectType,
     // advanced optional params – None means leave library default
     pub afterburner: Option<bool>,
-    pub sbr_mode: Option<i32>,        // -1 auto, 0 off, 1 on (ELD only)
-    pub sbr_ratio: Option<u32>,       // 1 downsampled, 2 dualrate
-    pub granule_length: Option<u32>,  // 1024,512,480,256,240,128,120
+    pub sbr_mode: Option<i32>,       // -1 auto, 0 off, 1 on (ELD only)
+    pub sbr_ratio: Option<u32>,      // 1 downsampled, 2 dualrate
+    pub granule_length: Option<u32>, // 1024,512,480,256,240,128,120
     pub channel_order: Option<ChannelOrder>,
-    pub bandwidth: Option<u32>,       // 0 auto, or Hz
+    pub bandwidth: Option<u32>, // 0 auto, or Hz
     pub peak_bitrate: Option<u32>,
     pub signaling_mode: Option<SignalingMode>,
     pub header_period: Option<u32>,
     pub tpsubframes: Option<u32>,
     pub audiomux_version: Option<u32>,
-    pub protection: Option<bool>,     // ADTS CRC
+    pub protection: Option<bool>, // ADTS CRC
     pub ancillary_bitrate: Option<u32>,
-    pub metadata_mode: Option<u32>,   // 0..3
+    pub metadata_mode: Option<u32>, // 0..3
 }
 
 impl EncoderParams {
@@ -352,20 +394,60 @@ pub struct EncoderBuilder {
 
 impl EncoderBuilder {
     pub fn new(params: EncoderParams) -> Self {
-        Self { params, max_modules: 0, max_channels: None }
+        Self {
+            params,
+            max_modules: 0,
+            max_channels: None,
+        }
     }
-    pub fn max_modules(mut self, v: u32) -> Self { self.max_modules = v; self }
-    pub fn max_channels(mut self, v: u32) -> Self { self.max_channels = Some(v); self }
-    pub fn afterburner(mut self, v: bool) -> Self { self.params.afterburner = Some(v); self }
-    pub fn sbr_mode(mut self, v: i32) -> Self { self.params.sbr_mode = Some(v); self }
-    pub fn sbr_ratio(mut self, v: u32) -> Self { self.params.sbr_ratio = Some(v); self }
-    pub fn granule_length(mut self, v: u32) -> Self { self.params.granule_length = Some(v); self }
-    pub fn channel_order(mut self, v: ChannelOrder) -> Self { self.params.channel_order = Some(v); self }
-    pub fn bandwidth(mut self, v: u32) -> Self { self.params.bandwidth = Some(v); self }
-    pub fn peak_bitrate(mut self, v: u32) -> Self { self.params.peak_bitrate = Some(v); self }
-    pub fn signaling_mode(mut self, v: SignalingMode) -> Self { self.params.signaling_mode = Some(v); self }
-    pub fn header_period(mut self, v: u32) -> Self { self.params.header_period = Some(v); self }
-    pub fn protection(mut self, v: bool) -> Self { self.params.protection = Some(v); self }
+    pub fn max_modules(mut self, v: u32) -> Self {
+        self.max_modules = v;
+        self
+    }
+    pub fn max_channels(mut self, v: u32) -> Self {
+        self.max_channels = Some(v);
+        self
+    }
+    pub fn afterburner(mut self, v: bool) -> Self {
+        self.params.afterburner = Some(v);
+        self
+    }
+    pub fn sbr_mode(mut self, v: i32) -> Self {
+        self.params.sbr_mode = Some(v);
+        self
+    }
+    pub fn sbr_ratio(mut self, v: u32) -> Self {
+        self.params.sbr_ratio = Some(v);
+        self
+    }
+    pub fn granule_length(mut self, v: u32) -> Self {
+        self.params.granule_length = Some(v);
+        self
+    }
+    pub fn channel_order(mut self, v: ChannelOrder) -> Self {
+        self.params.channel_order = Some(v);
+        self
+    }
+    pub fn bandwidth(mut self, v: u32) -> Self {
+        self.params.bandwidth = Some(v);
+        self
+    }
+    pub fn peak_bitrate(mut self, v: u32) -> Self {
+        self.params.peak_bitrate = Some(v);
+        self
+    }
+    pub fn signaling_mode(mut self, v: SignalingMode) -> Self {
+        self.params.signaling_mode = Some(v);
+        self
+    }
+    pub fn header_period(mut self, v: u32) -> Self {
+        self.params.header_period = Some(v);
+        self
+    }
+    pub fn protection(mut self, v: bool) -> Self {
+        self.params.protection = Some(v);
+        self
+    }
     pub fn build(self) -> Result<Encoder, EncoderError> {
         Encoder::new_with_capacity(self.params, self.max_modules, self.max_channels)
     }
@@ -396,20 +478,36 @@ impl Encoder {
         Self::new_with_capacity(params, 0, None)
     }
 
-    pub fn new_with_capacity(params: EncoderParams, max_modules: u32, max_channels: Option<u32>) -> Result<Self, EncoderError> {
+    pub fn new_with_capacity(
+        params: EncoderParams,
+        max_modules: u32,
+        max_channels: Option<u32>,
+    ) -> Result<Self, EncoderError> {
         let ch_count = params.channels.channel_count() as u32;
         let alloc_channels = max_channels.unwrap_or(ch_count);
         // ensure alloc_channels >= ch_count; also allow 0 for "max available"
-        let alloc = if alloc_channels == 0 { 0 } else { alloc_channels.max(ch_count) };
+        let alloc = if alloc_channels == 0 {
+            0
+        } else {
+            alloc_channels.max(ch_count)
+        };
         let handle = EncoderHandle::alloc(max_modules as usize, alloc as usize)?;
 
         unsafe {
             let aot = params.audio_object_type.to_sys();
-            check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_AOT, aot as u32))?;
+            check(sys::aacEncoder_SetParam(
+                handle.ptr,
+                sys::AACENC_PARAM_AACENC_AOT,
+                aot as u32,
+            ))?;
 
             let bitrate_mode = match params.bit_rate {
                 BitRate::Cbr(bitrate) => {
-                    check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_BITRATE, bitrate))?;
+                    check(sys::aacEncoder_SetParam(
+                        handle.ptr,
+                        sys::AACENC_PARAM_AACENC_BITRATE,
+                        bitrate,
+                    ))?;
                     0
                 }
                 BitRate::VbrVeryLow => 1,
@@ -418,57 +516,135 @@ impl Encoder {
                 BitRate::VbrHigh => 4,
                 BitRate::VbrVeryHigh => 5,
             };
-            check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_BITRATEMODE, bitrate_mode))?;
-            check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_SAMPLERATE, params.sample_rate))?;
-            check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_TRANSMUX, params.transport.to_sys()))?;
-            check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_CHANNELMODE, params.channels.to_sys()))?;
+            check(sys::aacEncoder_SetParam(
+                handle.ptr,
+                sys::AACENC_PARAM_AACENC_BITRATEMODE,
+                bitrate_mode,
+            ))?;
+            check(sys::aacEncoder_SetParam(
+                handle.ptr,
+                sys::AACENC_PARAM_AACENC_SAMPLERATE,
+                params.sample_rate,
+            ))?;
+            check(sys::aacEncoder_SetParam(
+                handle.ptr,
+                sys::AACENC_PARAM_AACENC_TRANSMUX,
+                params.transport.to_sys(),
+            ))?;
+            check(sys::aacEncoder_SetParam(
+                handle.ptr,
+                sys::AACENC_PARAM_AACENC_CHANNELMODE,
+                params.channels.to_sys(),
+            ))?;
 
             if let Some(v) = params.afterburner {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_AFTERBURNER, if v {1} else {0}))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_AFTERBURNER,
+                    if v { 1 } else { 0 },
+                ))?;
             }
             if let Some(v) = params.sbr_mode {
                 // expects signed: -1 auto, 0 off, 1 on
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_SBR_MODE, v as u32))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_SBR_MODE,
+                    v as u32,
+                ))?;
             }
             if let Some(v) = params.sbr_ratio {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_SBR_RATIO, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_SBR_RATIO,
+                    v,
+                ))?;
             }
             if let Some(v) = params.granule_length {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_GRANULE_LENGTH, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_GRANULE_LENGTH,
+                    v,
+                ))?;
             }
             if let Some(v) = params.channel_order {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_CHANNELORDER, v as u32))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_CHANNELORDER,
+                    v as u32,
+                ))?;
             }
             if let Some(v) = params.bandwidth {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_BANDWIDTH, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_BANDWIDTH,
+                    v,
+                ))?;
             }
             if let Some(v) = params.peak_bitrate {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_PEAK_BITRATE, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_PEAK_BITRATE,
+                    v,
+                ))?;
             }
             if let Some(v) = params.signaling_mode {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_SIGNALING_MODE, v as u32))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_SIGNALING_MODE,
+                    v as u32,
+                ))?;
             }
             if let Some(v) = params.header_period {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_HEADER_PERIOD, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_HEADER_PERIOD,
+                    v,
+                ))?;
             }
             if let Some(v) = params.tpsubframes {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_TPSUBFRAMES, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_TPSUBFRAMES,
+                    v,
+                ))?;
             }
             if let Some(v) = params.audiomux_version {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_AUDIOMUXVER, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_AUDIOMUXVER,
+                    v,
+                ))?;
             }
             if let Some(v) = params.protection {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_PROTECTION, if v {1} else {0}))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_PROTECTION,
+                    if v { 1 } else { 0 },
+                ))?;
             }
             if let Some(v) = params.ancillary_bitrate {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_ANCILLARY_BITRATE, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_ANCILLARY_BITRATE,
+                    v,
+                ))?;
             }
             if let Some(v) = params.metadata_mode {
-                check(sys::aacEncoder_SetParam(handle.ptr, sys::AACENC_PARAM_AACENC_METADATA_MODE, v))?;
+                check(sys::aacEncoder_SetParam(
+                    handle.ptr,
+                    sys::AACENC_PARAM_AACENC_METADATA_MODE,
+                    v,
+                ))?;
             }
 
             // initialize encoder – as per docs, call with null params triggers reconfiguration
-            check(sys::aacEncEncode(handle.ptr, ptr::null(), ptr::null(), ptr::null(), ptr::null_mut()))?;
+            check(sys::aacEncEncode(
+                handle.ptr,
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                ptr::null_mut(),
+            ))?;
         }
 
         Ok(Encoder { handle })
@@ -483,6 +659,14 @@ impl Encoder {
         unsafe { sys::aacEncoder_GetParam(self.handle.ptr, param) }
     }
 
+    /// Control state for internal reconfiguration. See `AACENC_CTRLFLAGS`.
+    pub fn set_control_state(&self, flags: u32) -> Result<(), EncoderError> {
+        self.set_param(sys::AACENC_PARAM_AACENC_CONTROL_STATE, flags)
+    }
+    pub fn get_control_state(&self) -> u32 {
+        self.get_param(sys::AACENC_PARAM_AACENC_CONTROL_STATE)
+    }
+
     pub fn info(&self) -> Result<InfoStruct, EncoderError> {
         let mut info = MaybeUninit::uninit();
         check(unsafe { sys::aacEncInfo(self.handle.ptr, info.as_mut_ptr()) })?;
@@ -493,9 +677,11 @@ impl Encoder {
     pub fn conf(&self) -> Result<Vec<u8>, EncoderError> {
         let info = self.info()?;
         let size = info.confSize as usize;
-        let mut v = Vec::with_capacity(size);
+        if size == 0 {
+            return Ok(Vec::new());
+        }
+        let mut v = vec![0u8; size];
         unsafe {
-            v.set_len(size);
             std::ptr::copy_nonoverlapping(info.confBuf.as_ptr(), v.as_mut_ptr(), size);
         }
         Ok(v)
@@ -506,7 +692,12 @@ impl Encoder {
     }
 
     /// Encode with optional ancillary data. Pass empty slice if none.
-    pub fn encode_ancillary(&self, input: &[i16], ancillary: &[u8], output: &mut [u8]) -> Result<EncodeInfo, EncoderError> {
+    pub fn encode_ancillary(
+        &self,
+        input: &[i16],
+        ancillary: &[u8],
+        output: &mut [u8],
+    ) -> Result<EncodeInfo, EncoderError> {
         let input_len = cmp::min(i32::MAX as usize, input.len()) as i32;
         let mut output_buf = output.as_mut_ptr() as *mut c_void;
         let mut output_buf_ident: c_int = sys::AACENC_BufferIdentifier_OUT_BITSTREAM_DATA as c_int;
@@ -514,7 +705,7 @@ impl Encoder {
         let mut output_buf_el_size: c_int = mem::size_of::<u8>() as c_int;
         let output_desc = sys::AACENC_BufDesc {
             numBufs: 1,
-            bufs: &mut output_buf as *mut _ as *mut *mut c_void,
+            bufs: &mut output_buf as *mut _,
             bufferIdentifiers: &mut output_buf_ident as *mut c_int,
             bufSizes: &mut output_buf_size as *mut c_int,
             bufElSizes: &mut output_buf_el_size as *mut c_int,
@@ -534,12 +725,20 @@ impl Encoder {
             let mut input_buf_ptr = input_buf;
             let input_desc = sys::AACENC_BufDesc {
                 numBufs: 1,
-                bufs: &mut input_buf_ptr as *mut _ as *mut *mut c_void,
+                bufs: &mut input_buf_ptr as *mut _,
                 bufferIdentifiers: &mut input_buf_ident as *mut c_int,
                 bufSizes: &mut input_buf_size as *mut c_int,
                 bufElSizes: &mut input_buf_el_size as *mut c_int,
             };
-            let err = unsafe { sys::aacEncEncode(self.handle.ptr, &input_desc, &output_desc, &in_args, &mut out_args) };
+            let err = unsafe {
+                sys::aacEncEncode(
+                    self.handle.ptr,
+                    &input_desc,
+                    &output_desc,
+                    &in_args,
+                    &mut out_args,
+                )
+            };
             if err == sys::AACENC_ERROR_AACENC_ENCODE_EOF {
                 return Err(EncoderError(err));
             }
@@ -564,7 +763,15 @@ impl Encoder {
                 bufSizes: sizes.as_mut_ptr(),
                 bufElSizes: el_sizes.as_mut_ptr(),
             };
-            let err = unsafe { sys::aacEncEncode(self.handle.ptr, &input_desc, &output_desc, &in_args, &mut out_args) };
+            let err = unsafe {
+                sys::aacEncEncode(
+                    self.handle.ptr,
+                    &input_desc,
+                    &output_desc,
+                    &in_args,
+                    &mut out_args,
+                )
+            };
             if err == sys::AACENC_ERROR_AACENC_ENCODE_EOF {
                 return Err(EncoderError(err));
             }
@@ -589,15 +796,26 @@ impl Encoder {
         let mut output_buf_el_size: c_int = mem::size_of::<u8>() as c_int;
         let output_desc = sys::AACENC_BufDesc {
             numBufs: 1,
-            bufs: &mut output_buf as *mut _ as *mut *mut c_void,
+            bufs: &mut output_buf as *mut _,
             bufferIdentifiers: &mut output_buf_ident as *mut c_int,
             bufSizes: &mut output_buf_size as *mut c_int,
             bufElSizes: &mut output_buf_el_size as *mut c_int,
         };
-        let in_args = sys::AACENC_InArgs { numInSamples: -1, numAncBytes: 0 };
+        let in_args = sys::AACENC_InArgs {
+            numInSamples: -1,
+            numAncBytes: 0,
+        };
         let mut out_args = unsafe { mem::zeroed::<sys::AACENC_OutArgs>() };
         // For flush, input descriptor can be null as per re-init pattern; try null first
-        let mut err = unsafe { sys::aacEncEncode(self.handle.ptr, ptr::null(), &output_desc, &in_args, &mut out_args) };
+        let mut err = unsafe {
+            sys::aacEncEncode(
+                self.handle.ptr,
+                ptr::null(),
+                &output_desc,
+                &in_args,
+                &mut out_args,
+            )
+        };
         if err == sys::AACENC_ERROR_AACENC_UNSUPPORTED_PARAMETER {
             // fallback: provide empty descriptor with numBufs=0
             let mut empty_ptr: *mut c_void = ptr::null_mut();
@@ -611,7 +829,15 @@ impl Encoder {
                 bufSizes: &mut empty_size as *mut _,
                 bufElSizes: &mut empty_el as *mut _,
             };
-            err = unsafe { sys::aacEncEncode(self.handle.ptr, &empty_desc, &output_desc, &in_args, &mut out_args) };
+            err = unsafe {
+                sys::aacEncEncode(
+                    self.handle.ptr,
+                    &empty_desc,
+                    &output_desc,
+                    &in_args,
+                    &mut out_args,
+                )
+            };
         }
         if err == sys::AACENC_ERROR_AACENC_ENCODE_EOF {
             return Ok(None);
@@ -632,11 +858,8 @@ impl Encoder {
     pub fn drain_flush(&self, max_frame_bytes: usize) -> Result<Vec<u8>, EncoderError> {
         let mut out = Vec::new();
         let mut buf = vec![0u8; max_frame_bytes.max(8192)];
-        loop {
-            match self.flush(&mut buf)? {
-                Some(info) => out.extend_from_slice(&buf[..info.output_size]),
-                None => break,
-            }
+        while let Some(info) = self.flush(&mut buf)? {
+            out.extend_from_slice(&buf[..info.output_size]);
         }
         Ok(out)
     }
