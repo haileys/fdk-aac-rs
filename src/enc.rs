@@ -226,6 +226,45 @@ pub enum AudioObjectType {
     Mpeg2Aac,
     /// MPEG-2 AAC Low Complexity with Spectral Band Replication (HE-AAC) Value: 132
     Mpeg2HeAac,
+    // --- Special-purpose / niche AOTs (ported from FDK_audio.h) ---
+    /// AAC Main profile. Value: 1 (AOT_AAC_MAIN) – rarely used, kept for parity
+    AacMain,
+    /// AAC SSR. Value: 3
+    AacSsr,
+    /// AAC LTP. Value: 4
+    AacLtp,
+    /// AAC Scalable. Value: 6
+    AacScalable,
+    /// TwinVQ. Value: 7
+    TwinVq,
+    /// CELP. Value: 8
+    Celp,
+    /// HVXC. Value: 9
+    Hvxc,
+    /// ER AAC LC. Value: 17
+    ErAacLc,
+    /// ER AAC LTP. Value: 19
+    ErAacLtp,
+    /// ER BSAC. Value: 22
+    ErBsac,
+    /// USAC. Value: 42 (AOT_USAC) – Unified Speech and Audio Coding
+    Usac,
+    /// SAOC. Value: 43 – Spatial Audio Object Coding
+    Saoc,
+    /// Low Delay MPEG Surround. Value: 44
+    LdMpegs,
+    /// SLS. Value: 38 – Scalable Lossless
+    Sls,
+    /// Virtual AOT for DRM (ER-AAC-SCAL without SBR). Value: 143
+    DrmAac,
+    /// Virtual AOT for DRM with SBR. Value: 144
+    DrmSbr,
+    /// Virtual AOT for DRM with SBR and PS. Value: 145
+    DrmMpegPs,
+    /// Virtual AOT for DRM Surround. Value: 146
+    DrmSurround,
+    /// Virtual AOT for DRM with USAC. Value: 147
+    DrmUsac,
     /// Custom / other AOT value, e.g. AOT_AAC_MAIN=1, AOT_USAC=42, etc. Use `set_param` for full control.
     Other(i32),
 }
@@ -240,6 +279,25 @@ impl AudioObjectType {
             AudioObjectType::Mpeg4EnhancedLowDelay => sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_ELD,
             AudioObjectType::Mpeg2Aac => sys::AUDIO_OBJECT_TYPE_AOT_MP2_AAC_LC,
             AudioObjectType::Mpeg2HeAac => sys::AUDIO_OBJECT_TYPE_AOT_MP2_SBR,
+            AudioObjectType::AacMain => sys::AUDIO_OBJECT_TYPE_AOT_AAC_MAIN,
+            AudioObjectType::AacSsr => sys::AUDIO_OBJECT_TYPE_AOT_AAC_SSR,
+            AudioObjectType::AacLtp => sys::AUDIO_OBJECT_TYPE_AOT_AAC_LTP,
+            AudioObjectType::AacScalable => sys::AUDIO_OBJECT_TYPE_AOT_AAC_SCAL,
+            AudioObjectType::TwinVq => sys::AUDIO_OBJECT_TYPE_AOT_TWIN_VQ,
+            AudioObjectType::Celp => sys::AUDIO_OBJECT_TYPE_AOT_CELP,
+            AudioObjectType::Hvxc => sys::AUDIO_OBJECT_TYPE_AOT_HVXC,
+            AudioObjectType::ErAacLc => sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_LC,
+            AudioObjectType::ErAacLtp => sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_LTP,
+            AudioObjectType::ErBsac => sys::AUDIO_OBJECT_TYPE_AOT_ER_BSAC,
+            AudioObjectType::Usac => sys::AUDIO_OBJECT_TYPE_AOT_USAC,
+            AudioObjectType::Saoc => sys::AUDIO_OBJECT_TYPE_AOT_SAOC,
+            AudioObjectType::LdMpegs => sys::AUDIO_OBJECT_TYPE_AOT_LD_MPEGS,
+            AudioObjectType::Sls => sys::AUDIO_OBJECT_TYPE_AOT_SLS,
+            AudioObjectType::DrmAac => sys::AUDIO_OBJECT_TYPE_AOT_DRM_AAC,
+            AudioObjectType::DrmSbr => sys::AUDIO_OBJECT_TYPE_AOT_DRM_SBR,
+            AudioObjectType::DrmMpegPs => sys::AUDIO_OBJECT_TYPE_AOT_DRM_MPEG_PS,
+            AudioObjectType::DrmSurround => sys::AUDIO_OBJECT_TYPE_AOT_DRM_SURROUND,
+            AudioObjectType::DrmUsac => sys::AUDIO_OBJECT_TYPE_AOT_DRM_USAC,
             AudioObjectType::Other(v) => v as sys::AUDIO_OBJECT_TYPE,
         }
     }
@@ -254,9 +312,68 @@ impl AudioObjectType {
             }
             x if x == sys::AUDIO_OBJECT_TYPE_AOT_MP2_AAC_LC => AudioObjectType::Mpeg2Aac,
             x if x == sys::AUDIO_OBJECT_TYPE_AOT_MP2_SBR => AudioObjectType::Mpeg2HeAac,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_AAC_MAIN => AudioObjectType::AacMain,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_AAC_SSR => AudioObjectType::AacSsr,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_AAC_LTP => AudioObjectType::AacLtp,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_AAC_SCAL => AudioObjectType::AacScalable,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_TWIN_VQ => AudioObjectType::TwinVq,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_CELP => AudioObjectType::Celp,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_HVXC => AudioObjectType::Hvxc,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_LC => AudioObjectType::ErAacLc,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_LTP => AudioObjectType::ErAacLtp,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_ER_BSAC => AudioObjectType::ErBsac,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_USAC => AudioObjectType::Usac,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_SAOC => AudioObjectType::Saoc,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_LD_MPEGS => AudioObjectType::LdMpegs,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_SLS => AudioObjectType::Sls,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_DRM_AAC => AudioObjectType::DrmAac,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_DRM_SBR => AudioObjectType::DrmSbr,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_DRM_MPEG_PS => AudioObjectType::DrmMpegPs,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_DRM_SURROUND => AudioObjectType::DrmSurround,
+            x if x == sys::AUDIO_OBJECT_TYPE_AOT_DRM_USAC => AudioObjectType::DrmUsac,
             other => AudioObjectType::Other(other),
         }
     }
+    /// Mirrors `IS_USAC(aot)` macro in FDK_audio.h – true if AOT is USAC (42).
+    pub fn is_usac(self) -> bool {
+        self.to_sys() == sys::AUDIO_OBJECT_TYPE_AOT_USAC
+    }
+    /// Mirrors `IS_LOWDELAY(aot)` – true for ER_AAC_LD (23) or ER_AAC_ELD (39).
+    pub fn is_lowdelay(self) -> bool {
+        matches!(
+            self.to_sys(),
+            sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_LD | sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_ELD
+        )
+    }
+    /// Mirrors `CAN_DO_PS(aot)` – true if PS can be used with this AOT.
+    pub fn can_do_ps(self) -> bool {
+        matches!(
+            self.to_sys(),
+            sys::AUDIO_OBJECT_TYPE_AOT_AAC_LC
+                | sys::AUDIO_OBJECT_TYPE_AOT_SBR
+                | sys::AUDIO_OBJECT_TYPE_AOT_PS
+                | sys::AUDIO_OBJECT_TYPE_AOT_ER_BSAC
+                | sys::AUDIO_OBJECT_TYPE_AOT_DRM_AAC
+        )
+    }
+}
+
+/// Free-function mirrors for raw `AUDIO_OBJECT_TYPE` values (sys).
+pub fn is_usac_aot(aot: sys::AUDIO_OBJECT_TYPE) -> bool {
+    aot == sys::AUDIO_OBJECT_TYPE_AOT_USAC
+}
+pub fn is_lowdelay_aot(aot: sys::AUDIO_OBJECT_TYPE) -> bool {
+    aot == sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_LD || aot == sys::AUDIO_OBJECT_TYPE_AOT_ER_AAC_ELD
+}
+pub fn can_do_ps_aot(aot: sys::AUDIO_OBJECT_TYPE) -> bool {
+    matches!(
+        aot,
+        sys::AUDIO_OBJECT_TYPE_AOT_AAC_LC
+            | sys::AUDIO_OBJECT_TYPE_AOT_SBR
+            | sys::AUDIO_OBJECT_TYPE_AOT_PS
+            | sys::AUDIO_OBJECT_TYPE_AOT_ER_BSAC
+            | sys::AUDIO_OBJECT_TYPE_AOT_DRM_AAC
+    )
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,6 +395,7 @@ pub enum Transport {
     /// Unknown/other transport – passes raw value through. Use `set_param` for full control.
     Unknown(i32),
 }
+
 impl Transport {
     pub fn to_sys(self) -> u32 {
         match self {
