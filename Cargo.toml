@@ -1,12 +1,19 @@
 [package]
 name = "fdk-aac"
-version = "0.8.0"
+version = "0.9.0"
 authors = ["Hailey Somerville <hailey@hails.org>"]
-edition = "2018"
+edition = "2021"
 license = "MIT"
-description = "AAC encoding library binding to libfdk-aac"
+description = "AAC encoding/decoding library binding to libfdk-aac (Fraunhofer FDK AAC)"
 homepage = "https://github.com/haileys/fdk-aac-rs"
 repository = "https://github.com/haileys/fdk-aac-rs"
+keywords = ["aac", "audio", "codec", "fdk-aac", "he-aac"]
+categories = ["multimedia::audio", "api-bindings"]
+readme = "README.md"
+rust-version = "1.56"
 
 [dependencies]
 fdk-aac-sys = { version = "0.5", path = "fdk-aac-sys" }
+
+[features]
+default = []

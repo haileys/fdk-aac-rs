@@ -13,14 +13,14 @@ dependencies = [
 
 [[package]]
 name = "fdk-aac"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "fdk-aac-sys",
 ]
 
 [[package]]
 name = "fdk-aac-sys"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "cc",
 ]

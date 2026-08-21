@@ -1,12 +1,23 @@
 use std::fmt::{self, Display, Debug};
 use std::os::raw::{c_uint, c_int};
+use std::mem::MaybeUninit;
 
 use fdk_aac_sys as sys;
 
 pub use sys::CStreamInfo as StreamInfo;
+pub use sys::LIB_INFO as LibInfo;
 
+// Flags mirroring aacdecoder_lib.h
+pub const DEC_CONCEAL: u32 = sys::AACDEC_CONCEAL;
+pub const DEC_FLUSH: u32 = sys::AACDEC_FLUSH;
+pub const DEC_INTR: u32 = sys::AACDEC_INTR;
+pub const DEC_CLRHIST: u32 = sys::AACDEC_CLRHIST;
+
+// ---------------------------------------------------------------------------
+// Error
+// ---------------------------------------------------------------------------
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub struct DecoderError(sys::AAC_DECODER_ERROR);
+pub struct DecoderError(pub sys::AAC_DECODER_ERROR);
 
 impl DecoderError {
     pub const OUT_OF_MEMORY: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_OUT_OF_MEMORY);
@@ -41,6 +52,21 @@ impl DecoderError {
     pub const ANC_DATA_ERROR: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_ANC_DATA_ERROR);
     pub const TOO_SMALL_ANC_BUFFER: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_SMALL_ANC_BUFFER);
     pub const TOO_MANY_ANC_ELEMENTS: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_MANY_ANC_ELEMENTS);
+
+    pub fn code(self) -> sys::AAC_DECODER_ERROR { self.0 }
+
+    pub fn is_output_valid(self) -> bool {
+        self.0 == sys::AAC_DECODER_ERROR_AAC_DEC_OK || Self::is_decode_error(self.0)
+    }
+    pub fn is_init_error(self) -> bool { Self::is_init_error_raw(self.0) }
+    pub fn is_decode_error_flag(self) -> bool { Self::is_decode_error(self.0) }
+
+    fn is_init_error_raw(err: sys::AAC_DECODER_ERROR) -> bool {
+        err >= sys::AAC_DECODER_ERROR_aac_dec_init_error_start && err <= sys::AAC_DECODER_ERROR_aac_dec_init_error_end
+    }
+    fn is_decode_error(err: sys::AAC_DECODER_ERROR) -> bool {
+        err >= sys::AAC_DECODER_ERROR_aac_dec_decode_error_start && err <= sys::AAC_DECODER_ERROR_aac_dec_decode_error_end
+    }
 
     pub fn message(&self) -> &'static str {
         match self.0 {
@@ -98,7 +124,9 @@ impl Display for DecoderError {
     }
 }
 
-fn check(e: sys::AACENC_ERROR) -> Result<(), DecoderError> {
+impl std::error::Error for DecoderError {}
+
+fn check(e: sys::AAC_DECODER_ERROR) -> Result<(), DecoderError> {
     if e == sys::AAC_DECODER_ERROR_AAC_DEC_OK {
         Ok(())
     } else {
@@ -106,6 +134,51 @@ fn check(e: sys::AACENC_ERROR) -> Result<(), DecoderError> {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Transport
+// ---------------------------------------------------------------------------
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Transport {
+    Raw,
+    Adif,
+    Adts,
+    Latm,
+    LatmOutOfBand,
+    Loas,
+    Drm,
+    Unknown(i32),
+}
+
+impl Transport {
+    pub fn to_sys(self) -> sys::TRANSPORT_TYPE {
+        match self {
+            Transport::Raw => sys::TRANSPORT_TYPE_TT_MP4_RAW,
+            Transport::Adif => sys::TRANSPORT_TYPE_TT_MP4_ADIF,
+            Transport::Adts => sys::TRANSPORT_TYPE_TT_MP4_ADTS,
+            Transport::Latm => sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP1,
+            Transport::LatmOutOfBand => sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP0,
+            Transport::Loas => sys::TRANSPORT_TYPE_TT_MP4_LOAS,
+            Transport::Drm => sys::TRANSPORT_TYPE_TT_DRM,
+            Transport::Unknown(v) => v,
+        }
+    }
+    pub fn from_sys(v: sys::TRANSPORT_TYPE) -> Self {
+        match v {
+            x if x == sys::TRANSPORT_TYPE_TT_MP4_RAW => Transport::Raw,
+            x if x == sys::TRANSPORT_TYPE_TT_MP4_ADIF => Transport::Adif,
+            x if x == sys::TRANSPORT_TYPE_TT_MP4_ADTS => Transport::Adts,
+            x if x == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP1 => Transport::Latm,
+            x if x == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP0 => Transport::LatmOutOfBand,
+            x if x == sys::TRANSPORT_TYPE_TT_MP4_LOAS => Transport::Loas,
+            x if x == sys::TRANSPORT_TYPE_TT_DRM => Transport::Drm,
+            other => Transport::Unknown(other),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Decoder
+// ---------------------------------------------------------------------------
 #[derive(Debug)]
 pub struct Decoder {
     handle: sys::HANDLE_AACDECODER,
@@ -115,41 +188,133 @@ unsafe impl Send for Decoder {}
 unsafe impl Sync for Decoder {}
 
 impl Decoder {
+    /// Open decoder with given transport and 1 layer (common case).
     pub fn new(transport: Transport) -> Self {
-        let handle = match transport {
-            Transport::Raw => {
-                unsafe { sys::aacDecoder_Open(sys::TRANSPORT_TYPE_TT_MP4_RAW, 1) }
-            }
-            Transport::Adts => {
-                unsafe { sys::aacDecoder_Open(sys::TRANSPORT_TYPE_TT_MP4_ADTS, 1) }
-            }
-        };
+        Self::with_layers(transport, 1)
+    }
 
+    /// Open decoder with explicit number of transport layers.
+    pub fn with_layers(transport: Transport, nr_of_layers: u32) -> Self {
+        let handle = unsafe { sys::aacDecoder_Open(transport.to_sys(), nr_of_layers as c_uint) };
         Decoder { handle }
     }
 
-    pub fn config_raw(&mut self, audio_specic_config: &[u8]) -> Result<(), DecoderError> {
+    /// Check if handle is valid (non-null). Underlying C returns null on failure.
+    pub fn is_valid(&self) -> bool {
+        !self.handle.is_null()
+    }
+
+    /// Explicitly configure decoder with raw ASC/SMC.
+    pub fn config_raw(&mut self, audio_specific_config: &[u8]) -> Result<(), DecoderError> {
         unsafe {
-            let mut asc_ptr = audio_specic_config.as_ptr() as *mut u8;
-            let asc_len = audio_specic_config.len() as c_uint;
+            let mut asc_ptr = audio_specific_config.as_ptr() as *mut u8;
+            let asc_len = audio_specific_config.len() as c_uint;
             check(sys::aacDecoder_ConfigRaw(self.handle, &mut asc_ptr as *mut _, &asc_len as *const _))
         }
     }
 
-    pub fn set_min_output_channels(&mut self, channels: usize) -> Result<(), DecoderError> {
+    /// Submit raw ISO base media file format boxes (for BMFF parsing).
+    pub fn raw_isobmff_data(&mut self, data: &[u8]) -> Result<(), DecoderError> {
         unsafe {
-            check(sys::aacDecoder_SetParam(self.handle,
-                sys::AACDEC_PARAM_AAC_PCM_MIN_OUTPUT_CHANNELS,
-                channels as i32))
+            check(sys::aacDecoder_RawISOBMFFData(self.handle, data.as_ptr() as *mut u8, data.len() as c_uint))
         }
     }
 
+    /// Generic param setter.
+    pub fn set_param(&mut self, param: sys::AACDEC_PARAM, value: i32) -> Result<(), DecoderError> {
+        unsafe { check(sys::aacDecoder_SetParam(self.handle, param, value)) }
+    }
+
+    /// Convenience wrappers mirroring C++ docs.
+
+    pub fn set_min_output_channels(&mut self, channels: usize) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_PCM_MIN_OUTPUT_CHANNELS, channels as i32)
+    }
+
     pub fn set_max_output_channels(&mut self, channels: usize) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_PCM_MAX_OUTPUT_CHANNELS, channels as i32)
+    }
+
+    pub fn set_dual_channel_output_mode(&mut self, mode: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_PCM_DUAL_CHANNEL_OUTPUT_MODE, mode)
+    }
+
+    pub fn set_output_channel_mapping(&mut self, mapping: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_PCM_OUTPUT_CHANNEL_MAPPING, mapping)
+    }
+
+    pub fn set_limiter_enable(&mut self, enable: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_PCM_LIMITER_ENABLE, enable)
+    }
+
+    pub fn set_limiter_attack_time(&mut self, ms: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_PCM_LIMITER_ATTACK_TIME, ms)
+    }
+
+    pub fn set_limiter_release_time(&mut self, ms: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_PCM_LIMITER_RELEAS_TIME, ms)
+    }
+
+    pub fn set_conceal_method(&mut self, method: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_CONCEAL_METHOD, method)
+    }
+
+    pub fn set_drc_boost(&mut self, factor: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_DRC_BOOST_FACTOR, factor)
+    }
+
+    pub fn set_drc_attenuation(&mut self, factor: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_DRC_ATTENUATION_FACTOR, factor)
+    }
+
+    pub fn set_drc_reference_level(&mut self, level: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_DRC_REFERENCE_LEVEL, level)
+    }
+
+    pub fn set_drc_heavy_compression(&mut self, enable: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_DRC_HEAVY_COMPRESSION, enable)
+    }
+
+    pub fn set_qmf_lowpower(&mut self, enable: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_QMF_LOWPOWER, enable)
+    }
+
+    pub fn clear_buffer(&mut self) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_TPDEC_CLEAR_BUFFER, 1)
+    }
+
+    pub fn set_metadata_profile(&mut self, profile: i32) -> Result<(), DecoderError> {
+        self.set_param(sys::AACDEC_PARAM_AAC_METADATA_PROFILE, profile)
+    }
+
+    /// Initialize ancillary data buffer. Must be called before decoding if you want ancillary data.
+    pub fn anc_data_init(&mut self, buffer: &mut [u8]) -> Result<(), DecoderError> {
         unsafe {
-            check(sys::aacDecoder_SetParam(self.handle,
-                sys::AACDEC_PARAM_AAC_PCM_MAX_OUTPUT_CHANNELS,
-                channels as i32))
+            check(sys::aacDecoder_AncDataInit(self.handle, buffer.as_mut_ptr(), buffer.len() as c_int))
         }
+    }
+
+    /// Retrieve one ancillary data element by index. Returns (ptr, size) as slice reference borrowed from decoder.
+    /// Safety: returned slice is valid until next decode call.
+    pub fn anc_data_get(&mut self, index: usize) -> Result<&[u8], DecoderError> {
+        unsafe {
+            let mut ptr: *mut u8 = std::ptr::null_mut();
+            let mut size: c_int = 0;
+            check(sys::aacDecoder_AncDataGet(self.handle, index as c_int, &mut ptr as *mut _, &mut size as *mut _))?;
+            if ptr.is_null() || size <= 0 {
+                return Ok(&[]);
+            }
+            Ok(std::slice::from_raw_parts(ptr as *const u8, size as usize))
+        }
+    }
+
+    /// Get free bytes inside decoder internal buffer.
+    pub fn get_free_bytes(&self) -> Result<u32, DecoderError> {
+        let mut free: c_uint = 0;
+        unsafe {
+            check(sys::aacDecoder_GetFreeBytes(self.handle, &mut free as *mut _))?;
+        }
+        Ok(free)
     }
 
     pub fn fill(&mut self, data: &[u8]) -> Result<usize, DecoderError> {
@@ -157,33 +322,63 @@ impl Decoder {
             let mut data_ptr = data.as_ptr() as *const u8 as *mut u8;
             let data_len = data.len() as c_uint;
             let mut bytes_valid: c_uint = data_len;
-
             check(sys::aacDecoder_Fill(self.handle,
                 &mut data_ptr as *mut _,
                 &data_len as *const _,
                 &mut bytes_valid as *mut _))?;
-
             Ok(data.len() - bytes_valid as usize)
         }
     }
 
-    pub fn decode_frame(&mut self, pcm: &mut [i16]) -> Result<(), DecoderError> {
+    /// Decode one frame with given flags (bitwise OR of DEC_*). Use 0 for normal decode.
+    pub fn decode_frame_with_flags(&mut self, pcm: &mut [i16], flags: u32) -> Result<(), DecoderError> {
         unsafe {
             check(sys::aacDecoder_DecodeFrame(self.handle,
-                pcm.as_mut_ptr() as *mut i16,
+                pcm.as_mut_ptr(),
                 pcm.len() as c_int,
-                0))
+                flags as c_uint))
         }
     }
 
-    pub fn decoded_frame_size(&self) -> usize {
-        let stream_info = self.stream_info();
+    pub fn decode_frame(&mut self, pcm: &mut [i16]) -> Result<(), DecoderError> {
+        self.decode_frame_with_flags(pcm, 0)
+    }
 
-        stream_info.numChannels as usize * stream_info.frameSize as usize
+    /// Conceal: generate substitute signal for one lost frame (no input consumed).
+    pub fn conceal_frame(&mut self, pcm: &mut [i16]) -> Result<(), DecoderError> {
+        self.decode_frame_with_flags(pcm, DEC_CONCEAL)
+    }
+
+    /// Flush filterbanks – get delayed audio without new input.
+    pub fn flush_frame(&mut self, pcm: &mut [i16]) -> Result<(), DecoderError> {
+        self.decode_frame_with_flags(pcm, DEC_FLUSH)
+    }
+
+    /// Signal discontinuous bitstream (e.g., seek).
+    pub fn decode_frame_with_intr(&mut self, pcm: &mut [i16]) -> Result<(), DecoderError> {
+        self.decode_frame_with_flags(pcm, DEC_INTR)
+    }
+
+    /// Clear history – discontinuities possible.
+    pub fn decode_frame_clear_hist(&mut self, pcm: &mut [i16]) -> Result<(), DecoderError> {
+        self.decode_frame_with_flags(pcm, DEC_CLRHIST)
+    }
+
+    pub fn decoded_frame_size(&self) -> usize {
+        let info = self.stream_info();
+        info.numChannels as usize * info.frameSize as usize
     }
 
     pub fn stream_info(&self) -> &StreamInfo {
         unsafe { &*sys::aacDecoder_GetStreamInfo(self.handle) }
+    }
+
+    /// Helper: check if last decode error produced valid (concealed) output.
+    pub fn is_output_valid(err: Result<(), DecoderError>) -> bool {
+        match err {
+            Ok(()) => true,
+            Err(e) => e.is_output_valid(),
+        }
     }
 }
 
@@ -193,8 +388,19 @@ impl Drop for Decoder {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub enum Transport {
-    Raw,
-    Adts,
+/// Retrieve decoder library info.
+pub fn get_lib_info() -> Result<LibInfo, DecoderError> {
+    let mut info = MaybeUninit::<LibInfo>::uninit();
+    let ret = unsafe { sys::aacDecoder_GetLibInfo(info.as_mut_ptr()) };
+    if ret == 0 {
+        Ok(unsafe { info.assume_init() })
+    } else {
+        Err(DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_UNKNOWN))
+    }
 }
+
+// Keep old name alias for compatibility – already defined above via pub use.
+// Provide helper functions mirroring macros
+pub fn is_init_error(err: DecoderError) -> bool { err.is_init_error() }
+pub fn is_decode_error(err: DecoderError) -> bool { err.is_decode_error_flag() }
+pub fn is_output_valid_err(err: DecoderError) -> bool { err.is_output_valid() }
