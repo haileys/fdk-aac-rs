@@ -597,6 +597,90 @@ impl EncoderBuilder {
     }
 }
 
+/// Safe builder for `AACENC_MetaData` (DRC / loudness / downmix).
+/// Special-purpose: for DAB+/DRM+ loudness control and metadata embedding.
+/// Start from `Metadata::new()` (zeroed) and set desired fields, then pass
+/// `&metadata.as_sys()` to `encode_with_metadata`.
+#[derive(Debug, Clone, Copy)]
+pub struct Metadata {
+    inner: sys::AACENC_MetaData,
+}
+
+impl Default for Metadata {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Metadata {
+    /// Create zero-initialised metadata (equivalent to `memset(&meta, 0, sizeof)` in C).
+    pub fn new() -> Self {
+        Self {
+            inner: unsafe { std::mem::zeroed() },
+        }
+    }
+    /// Raw access.
+    pub fn as_sys(&self) -> &sys::AACENC_MetaData {
+        &self.inner
+    }
+    pub fn as_sys_mut(&mut self) -> &mut sys::AACENC_MetaData {
+        &mut self.inner
+    }
+    pub fn into_sys(self) -> sys::AACENC_MetaData {
+        self.inner
+    }
+    /// Set DRC and compressor profiles (see `AACENC_METADATA_DRC_PROFILE`).
+    pub fn drc_profiles(
+        mut self,
+        drc: sys::AACENC_METADATA_DRC_PROFILE,
+        comp: sys::AACENC_METADATA_DRC_PROFILE,
+    ) -> Self {
+        self.inner.drc_profile = drc;
+        self.inner.comp_profile = comp;
+        self
+    }
+    /// Target reference levels (scaled x*2^16, e.g. -12 dB => -12*65536).
+    pub fn target_ref_levels(mut self, drc_level: i32, comp_level: i32) -> Self {
+        self.inner.drc_TargetRefLevel = drc_level;
+        self.inner.comp_TargetRefLevel = comp_level;
+        self
+    }
+    /// Programme reference level (dialogue level) in -31.75..0 dB, 0.25 dB steps, scaled x*2^16.
+    /// Set `present=true` to embed.
+    pub fn prog_ref_level(mut self, present: bool, level: i32) -> Self {
+        self.inner.prog_ref_level_present = if present { 1 } else { 0 };
+        self.inner.prog_ref_level = level;
+        self
+    }
+    /// Downmix levels for PCE / ETSI ancData.
+    pub fn pce_mixdown(mut self, present: bool, idx: u8) -> Self {
+        self.inner.PCE_mixdown_idx_present = if present { 1 } else { 0 };
+        // idx is not a separate field in this struct; kept for API symmetry – use `centerMixLevel` etc.
+        let _ = idx;
+        self
+    }
+    pub fn center_mix_level(mut self, level: i8) -> Self {
+        self.inner.centerMixLevel = level;
+        self
+    }
+    pub fn surround_mix_level(mut self, level: i8) -> Self {
+        self.inner.surroundMixLevel = level;
+        self
+    }
+    pub fn dolby_surround_mode(mut self, mode: u8) -> Self {
+        self.inner.dolbySurroundMode = mode;
+        self
+    }
+    pub fn drc_presentation_mode(mut self, mode: u8) -> Self {
+        self.inner.drcPresentationMode = mode;
+        self
+    }
+    pub fn ext_anc_data_enable(mut self, enable: bool) -> Self {
+        self.inner.ExtMetaData.extAncDataEnable = if enable { 1 } else { 0 };
+        self
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Encoder
 // ---------------------------------------------------------------------------
