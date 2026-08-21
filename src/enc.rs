@@ -273,8 +273,11 @@ pub enum Transport {
     LatmOutOfBand,
     /// LOAS. Value 10
     Loas,
+    /// DRM. Value 12 (see TT_DRM, encoder may not support – will return error if unsupported)
+    Drm,
+    /// Unknown/other transport – passes raw value through. Use `set_param` for full control.
+    Unknown(i32),
 }
-
 impl Transport {
     pub fn to_sys(self) -> u32 {
         match self {
@@ -284,6 +287,8 @@ impl Transport {
             Transport::Latm => sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP1 as u32,
             Transport::LatmOutOfBand => sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP0 as u32,
             Transport::Loas => sys::TRANSPORT_TYPE_TT_MP4_LOAS as u32,
+            Transport::Drm => sys::TRANSPORT_TYPE_TT_DRM as u32,
+            Transport::Unknown(v) => v as u32,
         }
     }
     pub fn from_sys(v: u32) -> Option<Self> {
@@ -294,8 +299,13 @@ impl Transport {
             x if x == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP1 => Some(Transport::Latm),
             x if x == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP0 => Some(Transport::LatmOutOfBand),
             x if x == sys::TRANSPORT_TYPE_TT_MP4_LOAS => Some(Transport::Loas),
+            x if x == sys::TRANSPORT_TYPE_TT_DRM => Some(Transport::Drm),
             _ => None,
         }
+    }
+    /// Like `from_sys` but never returns `None` – unknown values become `Unknown(v)`.
+    pub fn from_sys_lossy(v: u32) -> Self {
+        Self::from_sys(v).unwrap_or(Transport::Unknown(v as i32))
     }
 }
 
@@ -444,8 +454,24 @@ impl EncoderBuilder {
         self.params.header_period = Some(v);
         self
     }
+    pub fn tpsubframes(mut self, v: u32) -> Self {
+        self.params.tpsubframes = Some(v);
+        self
+    }
+    pub fn audiomux_version(mut self, v: u32) -> Self {
+        self.params.audiomux_version = Some(v);
+        self
+    }
     pub fn protection(mut self, v: bool) -> Self {
         self.params.protection = Some(v);
+        self
+    }
+    pub fn ancillary_bitrate(mut self, v: u32) -> Self {
+        self.params.ancillary_bitrate = Some(v);
+        self
+    }
+    pub fn metadata_mode(mut self, v: u32) -> Self {
+        self.params.metadata_mode = Some(v);
         self
     }
     pub fn build(self) -> Result<Encoder, EncoderError> {
@@ -784,8 +810,115 @@ impl Encoder {
             bit_reservoir_state: out_args.bitResState,
         })
     }
-
     // encode_inner removed – logic inlined in encode_ancillary
+
+    /// Trigger encoder (re)configuration without encoding. Mirrors `aacEncEncode(h, NULL,NULL,NULL,NULL)`.
+    /// Use after changing params via `set_param` if you want explicit control instead of implicit reconfigure on next `encode`.
+    pub fn reconfigure(&self) -> Result<(), EncoderError> {
+        check(unsafe {
+            sys::aacEncEncode(
+                self.handle.ptr,
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                ptr::null_mut(),
+            )
+        })
+    }
+
+    /// Encode with metadata (e.g. DRC). Pass `metadata` as defined in `AACENC_MetaData` docs.
+    /// This uses `IN_AUDIO_DATA` + `IN_METADATA_SETUP` buffers.
+    pub fn encode_with_metadata(
+        &self,
+        input: &[i16],
+        metadata: &sys::AACENC_MetaData,
+        output: &mut [u8],
+    ) -> Result<EncodeInfo, EncoderError> {
+        self.encode_with_ancillary_and_metadata(input, &[], Some(metadata), output)
+    }
+
+    /// Encode with optional ancillary and optional metadata.
+    ///- `ancillary`: embed ancillary bytes (empty if none)
+    ///- `metadata`: `Some(&AACENC_MetaData)` to embed DRC etc., `None` for no metadata
+    pub fn encode_with_ancillary_and_metadata(
+        &self,
+        input: &[i16],
+        ancillary: &[u8],
+        metadata: Option<&sys::AACENC_MetaData>,
+        output: &mut [u8],
+    ) -> Result<EncodeInfo, EncoderError> {
+        if metadata.is_none() {
+            return self.encode_ancillary(input, ancillary, output);
+        }
+        let metadata = metadata.unwrap();
+        let input_len = cmp::min(i32::MAX as usize, input.len()) as i32;
+        let mut output_buf = output.as_mut_ptr() as *mut c_void;
+        let mut output_buf_ident: c_int = sys::AACENC_BufferIdentifier_OUT_BITSTREAM_DATA as c_int;
+        let mut output_buf_size: c_int = output.len() as c_int;
+        let mut output_buf_el_size: c_int = mem::size_of::<u8>() as c_int;
+        let output_desc = sys::AACENC_BufDesc {
+            numBufs: 1,
+            bufs: &mut output_buf as *mut _,
+            bufferIdentifiers: &mut output_buf_ident as *mut c_int,
+            bufSizes: &mut output_buf_size as *mut c_int,
+            bufElSizes: &mut output_buf_el_size as *mut c_int,
+        };
+        let in_args = sys::AACENC_InArgs {
+            numInSamples: input_len,
+            numAncBytes: ancillary.len() as c_int,
+        };
+        let mut out_args = unsafe { mem::zeroed::<sys::AACENC_OutArgs>() };
+        // Build input descriptor with 2 or 3 buffers: audio, ancillary (optional), metadata
+        let input_buf = input.as_ptr() as *mut i16 as *mut c_void;
+        let mut bufs: [*mut c_void; 3] = [ptr::null_mut(); 3];
+        let mut ids: [c_int; 3] = [0; 3];
+        let mut sizes: [c_int; 3] = [0; 3];
+        let mut el_sizes: [c_int; 3] = [0; 3];
+        let mut n = 0usize;
+        bufs[n] = input_buf;
+        ids[n] = sys::AACENC_BufferIdentifier_IN_AUDIO_DATA as c_int;
+        sizes[n] = input_len;
+        el_sizes[n] = mem::size_of::<i16>() as c_int;
+        n += 1;
+        if !ancillary.is_empty() {
+            bufs[n] = ancillary.as_ptr() as *mut u8 as *mut c_void;
+            ids[n] = sys::AACENC_BufferIdentifier_IN_ANCILLRY_DATA as c_int;
+            sizes[n] = ancillary.len() as c_int;
+            el_sizes[n] = mem::size_of::<u8>() as c_int;
+            n += 1;
+        }
+        bufs[n] = metadata as *const _ as *mut c_void;
+        ids[n] = sys::AACENC_BufferIdentifier_IN_METADATA_SETUP as c_int;
+        sizes[n] = mem::size_of::<sys::AACENC_MetaData>() as c_int;
+        el_sizes[n] = mem::size_of::<u8>() as c_int;
+        n += 1;
+        let input_desc = sys::AACENC_BufDesc {
+            numBufs: n as c_int,
+            bufs: bufs.as_mut_ptr(),
+            bufferIdentifiers: ids.as_mut_ptr(),
+            bufSizes: sizes.as_mut_ptr(),
+            bufElSizes: el_sizes.as_mut_ptr(),
+        };
+        let err = unsafe {
+            sys::aacEncEncode(
+                self.handle.ptr,
+                &input_desc,
+                &output_desc,
+                &in_args,
+                &mut out_args,
+            )
+        };
+        if err == sys::AACENC_ERROR_AACENC_ENCODE_EOF {
+            return Err(EncoderError(err));
+        }
+        check(err)?;
+        Ok(EncodeInfo {
+            input_consumed: out_args.numInSamples as usize,
+            output_size: out_args.numOutBytes as usize,
+            ancillary_consumed: out_args.numAncBytes as usize,
+            bit_reservoir_state: out_args.bitResState,
+        })
+    }
 
     /// Flush encoder – call after feeding all input. Returns Some(EncodeInfo) while
     /// delayed frames remain, None when EOF reached.

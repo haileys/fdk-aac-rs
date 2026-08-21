@@ -2737,6 +2737,8 @@ pub struct CStreamInfo {
     #[doc = "mode not indicated \\n   1: DRC presentation mode 1 \\n   2:"]
     #[doc = "DRC presentation mode 2 \\n   3: Reserved"]
     pub drcPresMode: SCHAR,
+    #[doc = "< Audio output loudness in steps of -0.25 dB. Range: 0 (0 dBFS) to 231 (-57.75 dBFS). A value of -1 indicates no loudness metadata."]
+    pub outputLoudness: INT,
 }
 #[test]
 fn bindgen_test_layout_CStreamInfo() {
@@ -2988,6 +2990,16 @@ fn bindgen_test_layout_CStreamInfo() {
             stringify!(CStreamInfo),
             "::",
             stringify!(drcPresMode)
+        )
+    );
+    assert_eq!(
+        unsafe { &(*(::std::ptr::null::<CStreamInfo>())).outputLoudness as *const _ as usize },
+        124usize,
+        concat!(
+            "Offset of field: ",
+            stringify!(CStreamInfo),
+            "::",
+            stringify!(outputLoudness)
         )
     );
 }

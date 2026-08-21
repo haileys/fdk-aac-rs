@@ -80,9 +80,14 @@ impl DecoderError {
         DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_SMALL_ANC_BUFFER);
     pub const TOO_MANY_ANC_ELEMENTS: DecoderError =
         DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_TOO_MANY_ANC_ELEMENTS);
+    pub const OK: DecoderError = DecoderError(sys::AAC_DECODER_ERROR_AAC_DEC_OK);
 
     pub fn code(self) -> sys::AAC_DECODER_ERROR {
         self.0
+    }
+
+    pub fn is_ok(self) -> bool {
+        self.0 == sys::AAC_DECODER_ERROR_AAC_DEC_OK
     }
 
     pub fn is_output_valid(self) -> bool {
@@ -94,6 +99,12 @@ impl DecoderError {
     pub fn is_decode_error_flag(self) -> bool {
         Self::is_decode_error(self.0)
     }
+    pub fn is_sync_error(self) -> bool {
+        Self::is_sync_error_raw(self.0)
+    }
+    pub fn is_anc_error(self) -> bool {
+        Self::is_anc_error_raw(self.0)
+    }
 
     fn is_init_error_raw(err: sys::AAC_DECODER_ERROR) -> bool {
         (sys::AAC_DECODER_ERROR_aac_dec_init_error_start
@@ -103,6 +114,16 @@ impl DecoderError {
     fn is_decode_error(err: sys::AAC_DECODER_ERROR) -> bool {
         (sys::AAC_DECODER_ERROR_aac_dec_decode_error_start
             ..=sys::AAC_DECODER_ERROR_aac_dec_decode_error_end)
+            .contains(&err)
+    }
+    fn is_sync_error_raw(err: sys::AAC_DECODER_ERROR) -> bool {
+        (sys::AAC_DECODER_ERROR_aac_dec_sync_error_start
+            ..=sys::AAC_DECODER_ERROR_aac_dec_sync_error_end)
+            .contains(&err)
+    }
+    fn is_anc_error_raw(err: sys::AAC_DECODER_ERROR) -> bool {
+        (sys::AAC_DECODER_ERROR_aac_dec_anc_data_error_start
+            ..=sys::AAC_DECODER_ERROR_aac_dec_anc_data_error_end)
             .contains(&err)
     }
 
@@ -261,6 +282,16 @@ impl Decoder {
         !self.handle.is_null()
     }
 
+    /// Explicitly close decoder, freeing resources. Consumes `self` so `Drop` won't double-close.
+    pub fn close(mut self) {
+        if !self.handle.is_null() {
+            unsafe { sys::aacDecoder_Close(self.handle) };
+            self.handle = std::ptr::null_mut();
+        }
+        // Prevent Drop from closing again – handle is now null, Drop will be no-op.
+        std::mem::forget(self);
+    }
+
     /// Explicitly configure decoder with raw ASC/SMC.
     pub fn config_raw(&mut self, audio_specific_config: &[u8]) -> Result<(), DecoderError> {
         unsafe {
@@ -270,6 +301,23 @@ impl Decoder {
                 self.handle,
                 &mut asc_ptr as *mut _,
                 &asc_len as *const _,
+            ))
+        }
+    }
+
+    /// Multi-layer variant of `config_raw` – pass multiple ASCs for `nrOfLayers > 1`.
+    /// `configs` length must equal number of layers the decoder was opened with.
+    pub fn config_raw_multi(&mut self, configs: &[&[u8]]) -> Result<(), DecoderError> {
+        if configs.is_empty() {
+            return Ok(());
+        }
+        let mut ptrs: Vec<*mut u8> = configs.iter().map(|c| c.as_ptr() as *mut u8).collect();
+        let lens: Vec<c_uint> = configs.iter().map(|c| c.len() as c_uint).collect();
+        unsafe {
+            check(sys::aacDecoder_ConfigRaw(
+                self.handle,
+                ptrs.as_mut_ptr(),
+                lens.as_ptr(),
             ))
         }
     }
@@ -433,6 +481,30 @@ impl Decoder {
         }
     }
 
+    /// Multi-layer variant of `fill` – pass slices per transport layer.
+    /// For `nrOfLayers > 1` opened decoders; normally `&[single_slice]` equals `fill`.
+    pub fn fill_multi(&mut self, data: &[&[u8]]) -> Result<usize, DecoderError> {
+        if data.is_empty() {
+            return Ok(0);
+        }
+        if data.len() == 1 {
+            return self.fill(data[0]);
+        }
+        let mut ptrs: Vec<*mut u8> = data.iter().map(|d| d.as_ptr() as *mut u8).collect();
+        let lens: Vec<c_uint> = data.iter().map(|d| d.len() as c_uint).collect();
+        let total: usize = data.iter().map(|d| d.len()).sum();
+        let mut bytes_valid: c_uint = total as c_uint;
+        unsafe {
+            check(sys::aacDecoder_Fill(
+                self.handle,
+                ptrs.as_mut_ptr(),
+                lens.as_ptr(),
+                &mut bytes_valid as *mut _,
+            ))?;
+        }
+        Ok(total - bytes_valid as usize)
+    }
+
     /// Decode one frame with given flags (bitwise OR of DEC_*). Use 0 for normal decode.
     pub fn decode_frame_with_flags(
         &mut self,
@@ -512,8 +584,10 @@ impl Decoder {
 
 impl Drop for Decoder {
     fn drop(&mut self) {
-        unsafe {
-            sys::aacDecoder_Close(self.handle);
+        if !self.handle.is_null() {
+            unsafe {
+                sys::aacDecoder_Close(self.handle);
+            }
         }
     }
 }
@@ -539,4 +613,10 @@ pub fn is_decode_error(err: DecoderError) -> bool {
 }
 pub fn is_output_valid_err(err: DecoderError) -> bool {
     err.is_output_valid()
+}
+pub fn is_sync_error(err: DecoderError) -> bool {
+    err.is_sync_error()
+}
+pub fn is_anc_error(err: DecoderError) -> bool {
+    err.is_anc_error()
 }

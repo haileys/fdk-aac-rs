@@ -10,25 +10,25 @@ All major `aacenc_lib.h` / `aacdecoder_lib.h` APIs are now exposed:
 
 ### Encoder (`fdk_aac::enc`)
 - Full `CHANNEL_MODE` support: mono, stereo, 3ch, 4ch, 5ch, 5.1, 6.1, 7.1 (back/top_front/rear_surround/front_center), ELDv2 212
-- Full `TRANSPORT_TYPE` support: Raw, ADIF, ADTS, LATM (MCP1/MCP0), LOAS
-- `AudioObjectType`: LC, HE-AAC, HE-AACv2, LD, ELD, MPEG-2 variants
+- Full `TRANSPORT_TYPE` support: Raw, ADIF, ADTS, LATM (MCP1/MCP0), LOAS, DRM
+- `AudioObjectType`: LC, HE-AAC, HE-AACv2, LD, ELD, MPEG-2 variants + `Other(i32)` for USAC 42 etc.
 - Bitrate control: CBR + 5 VBR modes, `peak_bitrate`
 - Advanced params: `afterburner`, `sbr_mode`/`sbr_ratio`, `granule_length`, `channel_order` (MPEG/WAV), `bandwidth`, `signaling_mode`, `header_period`, `tpsubframes`, `audiomux_version`, `protection` (ADTS CRC), `ancillary_bitrate`, `metadata_mode`
-- Generic `set_param` / `get_param` (any `AACENC_PARAM`), `conf()` extraction, `get_lib_info()`
-- Encode with ancillary data (`encode_ancillary`), flush/EOF handling (`flush`, `drain_flush`)
-- Builder API: `Encoder::builder(params).afterburner(true).sbr_mode(1).build()`
+- Generic `set_param` / `get_param` (any `AACENC_PARAM`), `set_control_state` / `get_control_state` (`AACENC_CONTROL_STATE`), `conf()` extraction, `get_lib_info()`, `reconfigure()` (NULL encode)
+- Encode variants: `encode`, `encode_ancillary`, `encode_with_metadata`, `encode_with_ancillary_and_metadata`, flush/EOF handling (`flush`, `drain_flush`)
+- Builder API: `Encoder::builder(params).afterburner(true).sbr_mode(1).tpsubframes(1).build()` covers all optional params
 - Dynamic handle allocation based on channel count (no longer hard-coded stereo)
 
 ### Decoder (`fdk_aac::dec`)
-- Full `TRANSPORT_TYPE` support: Raw, ADIF, ADTS, LATM, LOAS, DRM + multi-layer `with_layers`
-- Generic `set_param` for all `AACDEC_PARAM`: dual-channel mode, channel mapping, limiter, concealment, DRC (boost/attenuation/reference/heavy), QMF low-power, metadata profile, etc.
-- Flags for `aacDecoder_DecodeFrame`: `DEC_CONCEAL`, `DEC_FLUSH`, `DEC_INTR`, `DEC_CLRHIST` + helpers `conceal_frame`, `flush_frame`
-- Ancillary data: `anc_data_init` / `anc_data_get`
-- `get_free_bytes`, `raw_isobmff_data`, `stream_info`, `decoded_frame_size`
-- `DecoderError` helpers: `is_output_valid`, `is_init_error`, `is_decode_error` (mirrors `IS_OUTPUT_VALID` macro)
+- Full `TRANSPORT_TYPE` support: Raw, ADIF, ADTS, LATM, LOAS, DRM + multi-layer `with_layers` / `try_new`
+- Generic `set_param` for all `AACDEC_PARAM`: dual-channel mode, channel mapping, limiter, concealment, DRC (boost/attenuation/reference/heavy, `drc_default_presentation_mode`, `drc_enc_target_level`, `unidrc_*`), QMF low-power, metadata profile/expiry, `clear_buffer`, etc.
+- Flags for `aacDecoder_DecodeFrame`: `DEC_CONCEAL`, `DEC_FLUSH`, `DEC_INTR`, `DEC_CLRHIST` + helpers `conceal_frame`, `flush_frame`, `decode_frame_with_intr`, `decode_frame_clear_hist`
+- Ancillary data: `anc_data_init` / `anc_data_get`, `get_free_bytes`, `raw_isobmff_data`
+- `config_raw` for single ASC and `config_raw_multi` / `fill_multi` for multi-layer streams
+- `stream_info` (`CStreamInfo` incl. `outputLoudness`, `pChannelType`/`pChannelIndices` via `channel_types()`/`channel_indices()`), `decoded_frame_size`, `is_valid`, explicit `close()`
+- `DecoderError` helpers: `is_output_valid`, `is_init_error`, `is_decode_error`, `is_sync_error`, `is_anc_error` (mirrors `IS_*` macros) + sentinel-aware `message()`
 - `get_lib_info()`
 
-## Building
 
 ```sh-session
 $ git submodule update --init   # pulls fdk-aac sources into fdk-aac-sys/aac
@@ -57,7 +57,6 @@ let pcm = vec![0i16; info.frameLength as usize * 2]; // stereo interleaved
 let mut out = vec![0u8; 8192];
 let enc_info = encoder.encode(&pcm, &mut out).unwrap();
 println!("encoded {} bytes", enc_info.output_size);
-
 // flush remaining delay frames at EOS
 while let Some(info) = encoder.flush(&mut out).unwrap() {
     println!("flush {} bytes", info.output_size);
@@ -75,8 +74,17 @@ let mut pcm = vec![0i16; 4096];
 decoder.fill(&encoded_bytes).unwrap();
 decoder.decode_frame(&mut pcm).unwrap();
 let info = decoder.stream_info();
-println!("{} Hz, {} ch, frameSize {}", info.sampleRate, info.numChannels, info.frameSize);
+println!("{} Hz, {} ch, frameSize {} loudness {}",
+    info.sampleRate, info.numChannels, info.frameSize, info.outputLoudness);
 ```
+
+### Delay and gapless playback
+
+Like the C reference `test-encode-decode.c`, the encoder reports `info.nDelay` and `info.nDelayCore` (in PCM samples per channel). For gapless playback, skip `nDelay * numChannels` samples at the start of the decoded output. `nDelay` includes SBR delay; `nDelayCore` excludes it for edit-list handling when SBR is signaled implicitly. Use `outputLoudness` (in `CStreamInfo::outputLoudness`, -1 = absent, else 0..231 steps of -0.25 dBFS) for loudness normalization via `AAC_DRC_REFERENCE_LEVEL`.
+
+### Channel order
+
+`EncoderParams::channel_order` defaults to `MPEG` (0: C, L, R, SL, SR, LFE for 5.1). For WAV input (L, R, C, LFE, SL, SR) set `ChannelOrder::Wav` (1) like the C `aac-enc.c` example does. Verify via `channel_types()` / `channel_indices()` from `CStreamInfo`.
 
 ## C++ reference parity
 
