@@ -238,6 +238,150 @@ impl Transport {
             other => Transport::Unknown(other),
         }
     }
+    /// Mirrors `TT_IS_PACKET(x)` macro in FDK_audio.h – true for packet-based transports (RAW, DRM, LATM).
+    pub fn is_packet(self) -> bool {
+        matches!(
+            self,
+            Transport::Raw | Transport::Drm | Transport::Latm | Transport::LatmOutOfBand
+        )
+    }
+    /// Raw check for sys value (also covers Unknown with raw value).
+    pub fn is_packet_sys(v: sys::TRANSPORT_TYPE) -> bool {
+        v == sys::TRANSPORT_TYPE_TT_MP4_RAW
+            || v == sys::TRANSPORT_TYPE_TT_DRM
+            || v == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP0
+            || v == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP1
+    }
+}
+
+// ---------------------------------------------------------------------------
+// FDK audio helpers – special-purpose enums from FDK_audio.h
+// ---------------------------------------------------------------------------
+/// Safe wrapper for `AUDIO_CHANNEL_TYPE` (speaker description tags, see FDK_audio.h:261).
+/// Bit 0-3: horizontal, Bit 4-7: vertical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u32)]
+pub enum AudioChannelType {
+    None = sys::AUDIO_CHANNEL_TYPE_ACT_NONE as u32,
+    Front = sys::AUDIO_CHANNEL_TYPE_ACT_FRONT as u32,
+    Side = sys::AUDIO_CHANNEL_TYPE_ACT_SIDE as u32,
+    Back = sys::AUDIO_CHANNEL_TYPE_ACT_BACK as u32,
+    Lfe = sys::AUDIO_CHANNEL_TYPE_ACT_LFE as u32,
+    Top = sys::AUDIO_CHANNEL_TYPE_ACT_TOP as u32,
+    FrontTop = sys::AUDIO_CHANNEL_TYPE_ACT_FRONT_TOP as u32,
+    SideTop = sys::AUDIO_CHANNEL_TYPE_ACT_SIDE_TOP as u32,
+    BackTop = sys::AUDIO_CHANNEL_TYPE_ACT_BACK_TOP as u32,
+    Bottom = sys::AUDIO_CHANNEL_TYPE_ACT_BOTTOM as u32,
+    FrontBottom = sys::AUDIO_CHANNEL_TYPE_ACT_FRONT_BOTTOM as u32,
+    SideBottom = sys::AUDIO_CHANNEL_TYPE_ACT_SIDE_BOTTOM as u32,
+    BackBottom = sys::AUDIO_CHANNEL_TYPE_ACT_BACK_BOTTOM as u32,
+    Unknown(u32),
+}
+
+impl AudioChannelType {
+    pub fn from_sys(v: sys::AUDIO_CHANNEL_TYPE) -> Self {
+        match v {
+            sys::AUDIO_CHANNEL_TYPE_ACT_NONE => AudioChannelType::None,
+            sys::AUDIO_CHANNEL_TYPE_ACT_FRONT => AudioChannelType::Front,
+            sys::AUDIO_CHANNEL_TYPE_ACT_SIDE => AudioChannelType::Side,
+            sys::AUDIO_CHANNEL_TYPE_ACT_BACK => AudioChannelType::Back,
+            sys::AUDIO_CHANNEL_TYPE_ACT_LFE => AudioChannelType::Lfe,
+            sys::AUDIO_CHANNEL_TYPE_ACT_TOP => AudioChannelType::Top,
+            sys::AUDIO_CHANNEL_TYPE_ACT_FRONT_TOP => AudioChannelType::FrontTop,
+            sys::AUDIO_CHANNEL_TYPE_ACT_SIDE_TOP => AudioChannelType::SideTop,
+            sys::AUDIO_CHANNEL_TYPE_ACT_BACK_TOP => AudioChannelType::BackTop,
+            sys::AUDIO_CHANNEL_TYPE_ACT_BOTTOM => AudioChannelType::Bottom,
+            sys::AUDIO_CHANNEL_TYPE_ACT_FRONT_BOTTOM => AudioChannelType::FrontBottom,
+            sys::AUDIO_CHANNEL_TYPE_ACT_SIDE_BOTTOM => AudioChannelType::SideBottom,
+            sys::AUDIO_CHANNEL_TYPE_ACT_BACK_BOTTOM => AudioChannelType::BackBottom,
+            other => AudioChannelType::Unknown(other),
+        }
+    }
+    pub fn to_sys(self) -> sys::AUDIO_CHANNEL_TYPE {
+        match self {
+            AudioChannelType::None => sys::AUDIO_CHANNEL_TYPE_ACT_NONE,
+            AudioChannelType::Front => sys::AUDIO_CHANNEL_TYPE_ACT_FRONT,
+            AudioChannelType::Side => sys::AUDIO_CHANNEL_TYPE_ACT_SIDE,
+            AudioChannelType::Back => sys::AUDIO_CHANNEL_TYPE_ACT_BACK,
+            AudioChannelType::Lfe => sys::AUDIO_CHANNEL_TYPE_ACT_LFE,
+            AudioChannelType::Top => sys::AUDIO_CHANNEL_TYPE_ACT_TOP,
+            AudioChannelType::FrontTop => sys::AUDIO_CHANNEL_TYPE_ACT_FRONT_TOP,
+            AudioChannelType::SideTop => sys::AUDIO_CHANNEL_TYPE_ACT_SIDE_TOP,
+            AudioChannelType::BackTop => sys::AUDIO_CHANNEL_TYPE_ACT_BACK_TOP,
+            AudioChannelType::Bottom => sys::AUDIO_CHANNEL_TYPE_ACT_BOTTOM,
+            AudioChannelType::FrontBottom => sys::AUDIO_CHANNEL_TYPE_ACT_FRONT_BOTTOM,
+            AudioChannelType::SideBottom => sys::AUDIO_CHANNEL_TYPE_ACT_SIDE_BOTTOM,
+            AudioChannelType::BackBottom => sys::AUDIO_CHANNEL_TYPE_ACT_BACK_BOTTOM,
+            AudioChannelType::Unknown(v) => v,
+        }
+    }
+}
+
+/// Wrapper for `FILE_FORMAT` (FF_* in FDK_audio.h:121).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
+pub enum FileFormat {
+    Unknown = sys::FILE_FORMAT_FF_UNKNOWN as i32,
+    Raw = sys::FILE_FORMAT_FF_RAW as i32,
+    Mp43gp = sys::FILE_FORMAT_FF_MP4_3GPP as i32,
+    Mp4f = sys::FILE_FORMAT_FF_MP4_MP4F as i32,
+    RawPackets = sys::FILE_FORMAT_FF_RAWPACKETS as i32,
+    UnknownValue(i32),
+}
+
+impl FileFormat {
+    pub fn from_sys(v: sys::FILE_FORMAT) -> Self {
+        match v {
+            sys::FILE_FORMAT_FF_UNKNOWN => FileFormat::Unknown,
+            sys::FILE_FORMAT_FF_RAW => FileFormat::Raw,
+            sys::FILE_FORMAT_FF_MP4_3GPP => FileFormat::Mp43gp,
+            sys::FILE_FORMAT_FF_MP4_MP4F => FileFormat::Mp4f,
+            sys::FILE_FORMAT_FF_RAWPACKETS => FileFormat::RawPackets,
+            other => FileFormat::UnknownValue(other),
+        }
+    }
+    pub fn to_sys(self) -> sys::FILE_FORMAT {
+        match self {
+            FileFormat::Unknown => sys::FILE_FORMAT_FF_UNKNOWN,
+            FileFormat::Raw => sys::FILE_FORMAT_FF_RAW,
+            FileFormat::Mp43gp => sys::FILE_FORMAT_FF_MP4_3GPP,
+            FileFormat::Mp4f => sys::FILE_FORMAT_FF_MP4_MP4F,
+            FileFormat::RawPackets => sys::FILE_FORMAT_FF_RAWPACKETS,
+            FileFormat::UnknownValue(v) => v,
+        }
+    }
+}
+
+/// Wrapper for `SBR_PS_SIGNALING` (SIG_* in FDK_audio.h:282).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(i32)]
+pub enum SbrSignaling {
+    Unknown = sys::SBR_PS_SIGNALING_SIG_UNKNOWN as i32,
+    Implicit = sys::SBR_PS_SIGNALING_SIG_IMPLICIT as i32,
+    ExplicitBwCompatible = sys::SBR_PS_SIGNALING_SIG_EXPLICIT_BW_COMPATIBLE as i32,
+    ExplicitHierarchical = sys::SBR_PS_SIGNALING_SIG_EXPLICIT_HIERARCHICAL as i32,
+    UnknownValue(i32),
+}
+
+impl SbrSignaling {
+    pub fn from_sys(v: sys::SBR_PS_SIGNALING) -> Self {
+        match v {
+            sys::SBR_PS_SIGNALING_SIG_UNKNOWN => SbrSignaling::Unknown,
+            sys::SBR_PS_SIGNALING_SIG_IMPLICIT => SbrSignaling::Implicit,
+            sys::SBR_PS_SIGNALING_SIG_EXPLICIT_BW_COMPATIBLE => SbrSignaling::ExplicitBwCompatible,
+            sys::SBR_PS_SIGNALING_SIG_EXPLICIT_HIERARCHICAL => SbrSignaling::ExplicitHierarchical,
+            other => SbrSignaling::UnknownValue(other),
+        }
+    }
+    pub fn to_sys(self) -> sys::SBR_PS_SIGNALING {
+        match self {
+            SbrSignaling::Unknown => sys::SBR_PS_SIGNALING_SIG_UNKNOWN,
+            SbrSignaling::Implicit => sys::SBR_PS_SIGNALING_SIG_IMPLICIT,
+            SbrSignaling::ExplicitBwCompatible => sys::SBR_PS_SIGNALING_SIG_EXPLICIT_BW_COMPATIBLE,
+            SbrSignaling::ExplicitHierarchical => sys::SBR_PS_SIGNALING_SIG_EXPLICIT_HIERARCHICAL,
+            SbrSignaling::UnknownValue(v) => v,
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -571,6 +715,14 @@ impl Decoder {
             return &[];
         }
         unsafe { std::slice::from_raw_parts(info.pChannelIndices, info.numChannels as usize) }
+    }
+    /// Typed variant of `channel_types` – maps raw `AUDIO_CHANNEL_TYPE` to `AudioChannelType` enum.
+    pub fn channel_types_typed(&self) -> Vec<AudioChannelType> {
+        self.channel_types()
+            .iter()
+            .copied()
+            .map(AudioChannelType::from_sys)
+            .collect()
     }
 
     /// Helper: check if last decode error produced valid (concealed) output.

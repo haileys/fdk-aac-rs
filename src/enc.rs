@@ -425,6 +425,20 @@ impl Transport {
     pub fn from_sys_lossy(v: u32) -> Self {
         Self::from_sys(v).unwrap_or(Transport::Unknown(v as i32))
     }
+    /// Mirrors `TT_IS_PACKET(x)` macro in FDK_audio.h – true for packet-based transports (RAW, DRM, LATM).
+    pub fn is_packet(self) -> bool {
+        matches!(
+            self,
+            Transport::Raw | Transport::Drm | Transport::Latm | Transport::LatmOutOfBand
+        )
+    }
+    /// Raw check for sys value (also covers Unknown with raw value).
+    pub fn is_packet_sys(v: u32) -> bool {
+        v as i32 == sys::TRANSPORT_TYPE_TT_MP4_RAW
+            || v as i32 == sys::TRANSPORT_TYPE_TT_DRM
+            || v as i32 == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP0
+            || v as i32 == sys::TRANSPORT_TYPE_TT_MP4_LATM_MCP1
+    }
 }
 
 /// Signaling mode for SBR/PS. See AACENC_SIGNALING_MODE docs.
